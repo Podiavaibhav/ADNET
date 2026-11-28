@@ -347,6 +347,18 @@ Scenario: A retried spend request counts once
 - **Frontend:** key components, plus Playwright for login, create campaign and open dashboard.
 - **Load test:** send 100,000 unique events in batches, then resend a known share. Record hardware, batch size, concurrency, API p95 time, end-to-end events per second, failures and time to empty the queue. Raise rate limits only in the test setup. Reconcile the database: every unique valid event appears once and totals match. Claim only the measured results.
 
+### First prompt for your agent
+
+> Export this document as Markdown, save it as `SPEC.md` in an empty repository, check that both
+diagrams' details survived, and send:
+>
+> Read SPEC.md completely. Treat it as the project requirements. List any contradictions, missing
+decisions or local setup blockers. Then give a file-by-file plan and acceptance checks for Phase 0
+> only. Wait for my approval before writing code. After approval, build Phase 0, run its checks, show
+> actual results, explain the code to me and stop.
+>
+> Use section 2 text and section 6 text if a diagram is missing.
+
 ### Definition of done
 
 A fresh clone starts from documented steps, with filled demo screens. Required tests for completed phases pass in CI. Each completed upgrade has saved evidence. README covers setup, architecture, database diagram, API docs, screenshots, limits and trade-offs. No secrets or real personal data are in the repository. You can explain tenant context, RLS, locking, repeated delivery, attribution and rollback without the agent. You can make a small change and debug a failed test yourself.

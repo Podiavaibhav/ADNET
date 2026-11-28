@@ -10,7 +10,7 @@ Full requirements: [SPEC.md](./SPEC.md). Decisions and trade-offs: [docs/decisio
 
 | Phase | Scope | State |
 | --- | --- | --- |
-| 0. Foundation | Repository, Compose, health checks, app shell, design tokens | **Built — gate verified** (see Verification) |
+| 0. Foundation | Repository, Compose, health checks, app shell, design tokens | **Built — gate verified from a fresh clone** (see Verification) |
 | 1. Secure core | Schema, auth, roles, RLS, advertisers, users, audit, CI | Not started |
 | 2. Campaign product | Campaign APIs and screens, lifecycle, audit screen, seed | Not started |
 | 3. Delivery | Image publishing, deployment, rollback | Not started |
@@ -189,6 +189,10 @@ image is amd64-only). All results below are copied from the commands, not estima
 | Setup idempotency | `docker compose run --rm setup` | exit 0, still exactly one `AdPilot` database |
 | API build | `dotnet build -c Release` | succeeded, 0 warnings, 0 errors |
 | Web build | `bun run build` | `vue-tsc --noEmit` clean, 1753 modules, built in 303 ms |
+| Fresh clone, README steps only | `git clone . .fresh-clone` + documented startup | stack healthy on its own project (`adpilot-verify`) and its own empty volume, port 8081 |
+| Database stopped | `docker compose stop db` | live `HTTP 200` (0.9 ms), ready `HTTP 503` |
+| Database restarted | `docker compose start db` | ready `HTTP 200` after ~40 s, API `StartedAt` unchanged, `RestartCount=0` |
+| Repository hygiene | `git check-ignore`, `git ls-files`, history scan | `.env` ignored and never committed; `.env.example` placeholders only; no secret patterns in history; `bun.lock` + `packages.lock.json` committed |
 
 ## Limits and trade-offs
 

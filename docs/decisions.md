@@ -121,16 +121,56 @@ docker compose up --build -d
 lab in Phase 8 must report this machine as its hardware baseline rather than pretending otherwise.
 A reviewer with Docker Desktop does not need Colima.
 
+### D-011 Two database logins, least privilege (decided, implemented in Phase 1)
+
+`adpilot_app` for the API and worker, `adpilot_migrator` for migrations and RLS policy DDL. `sa` is
+used **only** by the one-time setup container for initial database, login and grant creation, and
+never by the API, the worker or any runtime path.
+
+Rules the Phase 1 implementation must satisfy, and prove:
+
+1. Do not assume `db_ddladmin` is sufficient — test what migrations and RLS policy creation actually
+   need, then grant exactly that, not a role that looks close enough.
+2. `adpilot_app` must be unable to create, alter or drop schema objects and unable to alter Security
+   Policies. Attempt it in a test and expect a permission error.
+3. `adpilot_app` may read `AuditLogs` and insert audit rows, nothing more.
+4. Migrations, tenant-aware seeding (`SESSION_CONTEXT` per tenant) and RLS policy creation are tested
+   under their own login.
+
+*Cost:* two logins to provision and rotate, and every new table needs an explicit grant in a
+migration. That friction is the point: a missing grant fails loudly in CI instead of quietly working
+with owner rights.
+
+### D-012 Phase 3 stays local (decided)
+
+No demo server. Phase 3 is reported as **CI with a locally tested rollback script**, and only once
+both the failing-build block and the unhealthy-release rollback actually pass locally. It is never
+described as continuous delivery.
+
+### D-013 Keep Colima, document emulation and hardware (decided)
+
+Colima stays as this machine's container runtime. Phase 8 performance numbers must state the
+hardware *and* the emulation: macOS 26.1 on Apple Silicon, Colima VM with `vz-rosetta`, SQL Server
+2022 running under amd64 emulation, 4 vCPU / 8 GB of the VM. Results from this machine are not
+comparable to native x86 without saying so.
+
+### D-014 Bun is the frontend package manager (decided)
+
+`bun` only — `web/bun.lock` is the single lock file, installed with `--frozen-lockfile` in the image
+build. No npm, yarn or pnpm lock files are added; a contributor using another manager gets different
+resolutions and a broken build.
+
+### D-015 RabbitMQ, the worker and Python are deferred (recorded)
+
+Deferred on purpose, not forgotten: RabbitMQ broker plus worker and retry/dead-letter queues to Phase
+5, the Python FastAPI attribution service and its pytest suite to Phase 6, and ELK (behind
+`--profile observability`) to Phase 7. Until then `compose.yaml` runs `db`, `setup`, `api`, `web`,
+`nginx`, and the API has no queue or Python dependency.
+
 ## Open decisions
 
-1. **Least-privilege app login and migration login** (Phase 1). The spec requires the app login to
-   be unable to change schema or security policies, and migrations to run under a separate login,
-   but does not name them. Plan: `adpilot_app` (db_datareader/writer plus EXECUTE, RLS-enforced) and
-   `adpilot_migrator` (ddl_admin), provisioned by the one-time setup container.
-2. **Demo server for Phase 3.** No server is provisioned. Until one is approved, Phase 3 is reported
-   as "CI with a locally tested rollback script", never as continuous delivery.
-3. **RLS seeding path.** The setup container must set `SESSION_CONTEXT` per tenant while seeding RLS
-   tables. Needs a documented, tested helper rather than ad-hoc SQL.
+1. **RLS seeding path.** The setup container must set `SESSION_CONTEXT` per tenant while seeding RLS
+   tables. Needs a documented, tested helper rather than ad-hoc SQL. Decided in shape, unimplemented.
 
 ## Phase 0 verification log
 
@@ -152,8 +192,37 @@ Every line below is copied from a command that was run, not estimated.
 | Swagger UI | `curl -o /dev/null -w %{http_code} /swagger/index.html` | `HTTP 200` |
 | Setup idempotency | `docker compose run --rm setup` | exit 0; `sys.databases` still lists exactly one `AdPilot` |
 
-Not checked in Phase 0: browser click-through of the shell (only HTTP responses and the build were
-verified), accessibility audit, and any behaviour of screens that arrive in later phases.
+Not checked in Phase 0: browser click-through of the shell (only HTTP responses, one accessibility
+tree read and the build were verified), accessibility audit, and any behaviour of screens that
+arrive in later phases.
+
+### Phase 0 completion checks (re-verified from a fresh clone)
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Stop without deleting data | `docker compose stop` | all containers `Exited`, volume `adpilot_db-data` still listed |
+| Fresh clone from committed state | `git clone . .fresh-clone` | 13 entries, no `.env`, no `.dotnet`, no `node_modules` |
+| README-only startup, first attempt | `docker compose up --build -d` | **failed**: `unknown flag: --build` — Compose plugin not discoverable |
+| README-only startup after the fix | `ADPILOT_HTTP_PORT=8081 docker compose -p adpilot-verify up --build -d` | `setup` exited 0, `db` healthy, `api` healthy, `web` up, `nginx` up |
+| Separate project and empty volume | `docker volume ls` | `adpilot-verify_db-data` created alongside `adpilot_db-data`; no data shared |
+| Fresh clone liveness | `curl :8081/health/live` | `HTTP 200`, 0.7 ms |
+| Fresh clone readiness | `curl :8081/health/ready` | `HTTP 200`, `database` Healthy, 3339.8 ms (cold SQL Server) |
+| Fresh clone web app | `curl :8081/` | `HTTP 200` |
+| Database stopped | `docker compose -p adpilot-verify stop db` | — |
+| Liveness with DB down | `curl :8081/health/live` | `HTTP 200`, 0.9 ms — never touches the database |
+| Readiness with DB down | `curl :8081/health/ready` | `HTTP 503`, `database` Unhealthy, 2695.7 ms |
+| Database restarted | `docker compose -p adpilot-verify start db` | ready `HTTP 200` again after ~40 s |
+| API never restarted | `docker inspect -f '{{.State.StartedAt}}'` | identical before/after (`2026-11-28T19:47:29.591246918Z`), `RestartCount=0` |
+| Original stack restored with data | `docker compose start` + `sys.databases` | `AdPilot` database still present, ready `HTTP 200` |
+| `.env` ignored and untracked | `git check-ignore -v .env`, `git ls-files --error-unmatch .env` | ignored by `.gitignore:21`; never tracked |
+| `.env.example` placeholders only | `cat .env.example` | only `ChangeMe_Local_Only_*` placeholders, no real credentials |
+| Secrets in history | `git log --all -p` filtered for password/secret/token/private key | only placeholder values and documentation prose; no credentials |
+| Lock files committed | `git ls-files` | `web/bun.lock`, `src/AdPilot.Api/packages.lock.json` (added in this check) |
+| SPEC fidelity | phrase-coverage script vs the original export | 221 sentences, 0 missing words; only the flattened API-endpoint table and the two diagrams are not literal text |
+
+**Database login used by the API right now: `sa`.** This is a Phase 0 placeholder from
+`ConnectionStrings__Default` in `.env`. It is recorded as a known deviation and replaced by
+`adpilot_app` in Phase 1 (D-011).
 
 ## Five likely interview questions
 
