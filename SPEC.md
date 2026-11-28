@@ -8,14 +8,14 @@ Build AdPilot, a multi-tenant advertising campaign and analytics platform, as a 
 
 ### Rules for the coding agent
 
-1. Read this whole spec first. Then propose a plan for Phase 0 only.
-2. Build one phase at a time, in the order in section 7. Stop at each gate and report what passed, what failed and what is unfinished.
+1. Read this whole spec first, inspect the existing code, then build without waiting for approval.
+2. Follow the single-run plan in section 8. Check each step internally and continue.
 3. Never invent test results, benchmarks, coverage or deployment status. Report only output from commands you ran.
 4. Do not weaken, skip or delete a test to make a build pass.
 5. Use the latest compatible stable packages. Check official documentation, pin versions and commit lock files.
 6. Never commit secrets. Commit `.env.example` with placeholders.
 7. Ask before changing the stack, security rules or business rules, using paid services or deploying outside the local machine.
-8. After each phase, update the README and `docs/decisions.md`. Explain key files, request flow, trade-offs and five likely interview questions with answers.
+8. As you build, update the README and `docs/decisions.md`. Explain key files, request flow, trade-offs and likely interview questions with answers.
 9. Make small commits with clear messages. Do not rewrite history to fake a development timeline.
 
 ### Priority by relevance to the job
@@ -32,9 +32,11 @@ Build AdPilot, a multi-tenant advertising campaign and analytics platform, as a 
 | P2 | Reporting performance lab | SQL depth |
 | P3 | Budget suggestions | Advertising optimisation (optional) |
 
+The read-only AdPilot Assistant (section 7) is also P2. It adds applied AI to the product after the core analytics work.
+
 ### Out of scope
 
-Real ad network integrations, real payments, real personal data, ad bidding, machine learning models, microservices beyond those listed, Kubernetes, multiple currencies, self-service signup and a platform super-admin.
+Real ad network integrations, real payments, real personal data, ad bidding, training machine learning models, assistant write actions, microservices beyond those listed, Kubernetes, multiple currencies, self-service signup and a platform super-admin.
 
 ## 2. Tech stack and architecture
 
@@ -58,7 +60,7 @@ Use a modular monolith for the API, plus one worker and one small Python service
 | Messaging | RabbitMQ with the official .NET client |
 | Attribution | Python 3.12 or later, FastAPI, Pydantic, Decimal for money, pytest |
 
-Redis is not needed. The Python service is internal only: the API sends it journeys and saves the credits it returns.
+Redis is not needed. The Python service is internal only: the API sends it journeys and saves the credits it returns. The assistant runs inside the C# API and uses the same authorised application services as the REST endpoints. Offline Guided mode is the default; a model provider is optional (section 7).
 
 ### Repository layout
 
@@ -204,7 +206,7 @@ Prefix all routes with `/api/v1`. Lists accept `page`, `pageSize` (maximum 100),
 | Analytics | `GET /dashboard`; `POST /attribution/runs`; `GET /attribution/results`; `GET /budget-suggestions` |
 | Audit | `GET /audit-logs` |
 
-Expose `/health/live` and `/health/ready` outside the prefix. Rate-limit ingestion and cap request size.
+Expose `/health/live` and `/health/ready` outside the prefix. Rate-limit ingestion and cap request size. The assistant adds `POST /api/v1/assistant/chat`, available to all signed-in roles within their data scope (section 7).
 
 ## 5. The five upgrades
 
@@ -251,7 +253,7 @@ Proof: trigger the fault, find the whole path in Kibana by correlation ID, fix t
 4. Back up the database, run migrations as a separate job, deploy, then check `/health/ready` and run a smoke test.
 5. If checks fail, restore the previous image tags and check again. Mark the workflow failed. Database changes must work with both old and new app versions. Do not automatically reverse migrations. Use HTTPS, new secrets and no known admin password on a public demo.
 
-Proof: show a failing test blocking deployment, and a deliberately unhealthy release rolling back. The demo server needs your approval and may cost money. Without one, describe the work as CI with a locally tested rollback script, not continuous delivery.
+Proof: show a failing test blocking deployment, and a deliberately unhealthy release rolling back. The demo server needs your approval and may cost money. Without one, describe the work as CI with a locally tested rollback script, not continuous delivery. This build stays local: skip remote deployment in step 3, use local images, and test migration, health check and rollback locally. Claim CI only after the remote workflow passes.
 
 ## 6. Front-end design
 
@@ -298,24 +300,134 @@ Use a fixed random seed: 2 agencies, 3 advertisers each, 4 to 6 campaigns per ad
 
 This is rule-based, not AI. Within one advertiser, compare active campaigns with at least 100 clicks and spend above zero, using last-touch ROAS over 30 days. Skip if attribution is stale. If the lowest is below 1 and the highest above 1, suggest moving 10% of the lowest campaign's unused budget to the highest. Show the inputs, reason and a warning that past results do not predict returns. Never apply it automatically. It is a dashboard card, added last.
 
-## 7. Build phases, tests and definition of done
+## 7. AdPilot Assistant
 
-Build in this order and stop after each phase. The order follows job relevance, adjusted for dependencies: tenant isolation goes in with the first schema. Each phase includes its screens, and CI starts in Phase 1 and grows with the product.
+Add a read-only assistant that answers campaign questions using data the signed-in user is allowed to see. Build it after the analytics it depends on. It is an extra product feature (P2), not a substitute for any core requirement.
 
-Minimum version to show: Phases 0 to 2 with passing CI. Phase 3 can use the local rollback script until you approve a server. List only completed features on your resume.
+### What it can do
 
-| Phase | Build | Gate to pass |
+| Tool | Example question | Returns |
 | --- | --- | --- |
-| 0. Foundation | Repository, Compose, health checks, app shell, design tokens | One command starts the app; both health endpoints work |
-| 1. Secure core | Schema, auth, roles, RLS (Upgrade 1), advertisers, users, audit writes, basic CI | BDD role tests and RLS tests pass in CI |
-| 2. Campaign product | Campaign APIs and screens, lifecycle, audit screen, seed campaigns | Create, edit and status flow passes a browser smoke test |
-| 3. Delivery | Image publishing, demo deployment and rollback (Upgrade 5) | Failed build is blocked; unhealthy release rolls back |
-| 4. Spend safety | Spend ledger and budget control (Upgrade 2) | Both concurrency tests pass repeatedly |
-| 5. Events | API keys, ingestion, queue, worker, failed events, simulator | Duplicates count once; retry works after restarts |
-| 6. Analytics | Python attribution, dashboard, full seed data | Hand-worked journeys match and dashboard totals reconcile |
-| 7. Observability | ELK, Kibana dashboard, tracing demo (Upgrade 4) | One failure traced and recovered |
-| 8. Performance | SQL lab (Upgrade 3), k6 load test | Results are reproducible and saved |
-| 9. Finish | Budget suggestions, visual polish, documentation, demo script | Fresh clone works by following the README |
+| `get_dashboard_summary` | How did we do in the last 30 days? | Spend, revenue, ROAS and other metrics |
+| `list_campaigns` | Which campaigns are paused? | Filtered campaigns with budget use |
+| `get_campaign_performance` | How is this campaign doing? | One campaign's metrics and trend |
+| `compare_channels` | Which channel has the best ROAS? | Channel comparison |
+| `compare_attribution_models` | How does last-touch differ from linear? | Credits and revenue by model |
+| `get_budget_suggestions` | Where could budget move? | The rule-based suggestion and its inputs |
+| `explain_metric` | What is CPA? | Fixed definition and formula |
+
+It cannot create, edit, delete, spend, retry or recalculate. It does not run SQL, browse the web, forecast results or claim why performance changed.
+
+### Design
+
+- Build it in C# inside the API. Define an `IAssistantProvider` interface with offline and model implementations. Use `Microsoft.Extensions.AI` `IChatClient` for the model adapter after checking its current documentation.
+- Offline mode is the default. It needs no key or internet, uses simple intent matching and fixed answer templates, and offers suggested questions. Label it **Guided mode**; do not call it generative AI. Unknown questions list what it supports.
+- Model mode is optional. Environment settings choose one provider, model, endpoint and key. The owner chooses these. Never silently send data elsewhere. Implement and test one adapter; without a real provider test, mark live model mode **NOT VERIFIED**.
+- Tools call the same application services as the REST API. They accept no tenant or user ID. Tenant, role and viewer advertiser scope come from authentication. Validate every tool name and argument. Resolve campaign names only within the user's scope. Ask for clarification if a name matches more than one campaign.
+- The server builds data cards directly from tool results. Show them beside the answer with date range, advertiser, model and calculation time. Do not trust model-written numbers. Model mode may choose tools and write a short explanation without figures; numeric values appear in server-built cards. If it includes unsupported figures, use the offline template.
+- Default to the last 30 days and last-touch attribution, and show both assumptions. Say when data is missing or stale.
+
+### API and limits
+
+- `POST /api/v1/assistant/chat` takes `message`, `history` and optional dashboard filters. It returns `answer`, `cards`, `assumptions`, `mode` and `correlationId`. No streaming in this MVP.
+- Message limit: 1,000 characters. History: last 10 user or assistant text messages, each capped. Reject system and tool roles from clients. Treat history as untrusted.
+- At most five tool calls, a bounded response size, a 20-second timeout and 20 requests per user per minute.
+- If the model fails or times out, return a labelled offline answer for supported questions.
+- Keep chat only in browser memory and clear it on logout or account change. No new database table.
+- Do not log prompts, answers, keys or full tool results. Log only tool name, duration, outcome and correlation ID. Send a hosted model only the minimum fields needed, never emails, `userRef` or secrets. This demo uses synthetic data only.
+
+### Interface
+
+Add an **Ask AdPilot** button to the app header. It opens a 400 px side panel, full screen on mobile, with four suggested questions, mode label, message list, data cards, loading, retry, stop and clear actions. Render answers as plain text, not raw HTML. It must work by keyboard, return focus on close and announce new replies.
+
+### Proof
+
+- At least 20 fixed questions test tool choice, filters, values, clarification and unsupported requests in offline mode.
+- A fake model client tests the tool loop, bad arguments, too many calls, timeouts and unsupported numbers.
+- Prompt injection in messages, history or campaign names cannot widen access or perform writes.
+- Tenant A cannot get tenant B's data. A viewer cannot get another advertiser's data.
+- Card values match the REST API for the same filters.
+
+## 8. Single-run build plan, tests and definition of done
+
+Finish the whole MVP in one continuous run, without approval pauses. Work through W1 to W15 in order. These are internal checkpoints: run the checks, commit, update `docs/PROGRESS.md` and continue. This plan replaces any earlier phase instructions.
+
+### Run rules
+
+- Fix a failed check before building anything that depends on it.
+- If an external item blocks a check, mark it BLOCKED or NOT VERIFIED and continue independent work.
+- Never replace a missing check with a claimed pass.
+- Stop only if continuing needs a secret or login you lack and no independent work remains, spending money, deleting existing user data, publishing outside this machine, or weakening a requirement.
+- Keep `docs/PROGRESS.md` current with status, commit, commands, results, blockers and next action.
+- If the session ends, resume from it and rerun the last checks.
+
+### Starting state
+
+The earlier agent report says the API shell, web shell, SQL Server health checks, Nginx and Compose exist. It reports .NET 10, Bun, TypeScript 5.9.3, `AdPilot.slnx` and Colima. The owner reports that the UI works. Inspect and reuse the code; do not start again. RabbitMQ, the worker and Python are still to be built.
+
+### Decisions already made
+
+- Database logins are `adpilot_app` and `adpilot_migrator`. The API never uses `sa` or an owner account. Admin access is only for initial database and login setup. Test exact permissions; do not assume `db_ddladmin` is enough.
+- The app can only read and insert audit rows.
+- Keep Bun, its lock file, Colima and TypeScript 5.9.3 while compatible. Record SQL Server emulation and hardware.
+- Deployment stays local. Build and test health checks and rollback. Do not publish to a server.
+- The assistant defaults to offline Guided mode. Model mode stays off until the owner configures it.
+- If no GitHub remote or permission exists, write the workflows and run equivalent commands locally. Mark remote CI, image publishing and merge blocking NOT VERIFIED. Do not create a remote or push without approval.
+
+### Work order
+
+| Step | Build | Check before continuing |
+| --- | --- | --- |
+| W1 | Baseline: compare repository SPEC with this export and replace it; test fresh clone with separate empty volumes, database stop and recovery, secrets and lock files | App restarts cleanly; live stays up and ready fails then recovers |
+| W2 | CI and schema: test projects, basic workflow, domain entities, migrations, constraints, indexes, two logins | Empty database migrates; rerun is safe; app cannot alter schema |
+| W3 | Auth and isolation: Identity, tokens, roles, tenant interceptor, RLS on each tenant table, audit writer | Role, pool reuse and direct cross-tenant tests pass |
+| W4 | Admin: login, users, advertisers, their screens and shared UI states | Each role sees and does only what is allowed |
+| W5 | Campaigns: APIs, lifecycle, row version, list, form, detail, audit screen, core seed | Browser create, edit and status test passes |
+| W6 | Spend: ledger, idempotency, locking and spend UI | Both concurrency tests pass repeatedly |
+| W7 | Queue: RabbitMQ, API keys, ingestion, publisher confirms, simulator | Confirmed events queue; broker failure returns 503 |
+| W8 | Worker: worker, deduplication, totals, retries, dead letters, failed-event UI | Duplicates count once; restart and database outage lose nothing |
+| W9 | Attribution: Python service, three models, recalculation and full seed journeys | Hand-worked cases and rounding match attribution within the request with a 60-second timeout, and recover abandoned run states safely |
+| W10 | Dashboard: metrics, filters, charts, budget suggestions and responsive UI | API totals reconcile with source tables; change compares with the immediately preceding equal-length period |
+| W11 | Assistant: offline tools, chat panel, optional model adapter and tests | Section 7 proof passes |
+| W12 | Tracing: correlation IDs, ELK profile, Kibana export and fault switch | One failure traced and recovered |
+| W13 | Evidence: SQL performance lab and k6 load test | One command reproduces data; results reconcile |
+| W14 | Delivery: complete CI, SHA-tagged images, local deploy and rollback scripts | Failed tests stop local release; bad image rolls back |
+| W15 | Release check: full tests, fresh clone, UI and security review, docs and demo script | Every requirement is PASS, FAIL, BLOCKED or NOT VERIFIED |
+
+Add tests, screens and documentation with each feature, not at the end. Test pieces such as queues with temporary consumers until their later step exists.
+
+### Implementation details
+
+**Settings:** use environment variables for app and migrator connections, JWT issuer, audience and signing key, RabbitMQ login, Python URL and internal service token, demo mode, logging endpoint, and assistant mode, provider, model, endpoint and key. Validate required settings at startup. Generate local secrets with a setup script into ignored `.env`; never overwrite existing values silently.
+
+**Validation:** names are 1 to 120 characters. Money is positive for budgets and spend, nonnegative for revenue, and has at most two decimals. Dashboard ranges are at most 366 days, with inclusive UTC dates. Event IDs are UUIDs; `userRef` is a synthetic ID of at most 64 characters. Reject events over five minutes in the future. Limit ingestion bodies to 1 MB. Default login limit is 5 attempts per minute per IP and email; ingestion is 60 batches per minute per key.
+
+**Extra data rules:** add `ReceivedAt` to `AdEvents`. Attribution is stale when a relevant event arrived after the run started, or when selected dates are not fully covered by successful calculations. Set spend time on the server; only the seed tool may backdate it.
+
+**Starting indexes:** `Campaigns` by tenant, advertiser and status; `AdEvents` by tenant, advertiser, `userRef` and time, including type and campaign; `SpendEntries` by tenant, campaign and time; `AuditLogs` by tenant and descending time. The performance baseline uses its separate database.
+
+**API contracts:** commit generated OpenAPI. Use UUID IDs, ISO 8601 UTC times and string enums. Lists return `items`, `page`, `pageSize` and `total`. Dashboard filters are `from`, `to`, optional `advertiserId`, `channel` and `model`. Errors use Problem Details with `traceId`, and validation errors name fields.
+
+Event request:
+
+```json
+{
+  "events": [
+    {
+      "eventId": "7f9c24e8-3b7a-4d1c-9a51-6a2f0e8c1b34",
+      "type": "click",
+      "advertiserId": "11111111-1111-1111-1111-111111111111",
+      "campaignId": "22222222-2222-2222-2222-222222222222",
+      "userRef": "demo-user-001",
+      "occurredAt": "2026-11-28T10:30:00Z"
+    }
+  ]
+}
+```
+
+Spend request: send `Idempotency-Key` and `{ "amount": "100.00" }`.
+
+Python contract: `POST /attribute` takes conversion IDs, decimal revenue strings and ordered touches with touch ID, campaign ID and time. It returns each model's fraction and revenue by touch. Require the internal service token, validate again and expose no public port.
 
 ### BDD examples
 
@@ -345,20 +457,25 @@ Scenario: A retried spend request counts once
 - **Attribution:** no click, one click, repeated campaigns, 30-day boundary, equal timestamps and a ₹100 three-way split (33.33, 33.33, 33.34).
 - **Failure:** broker unavailable, database unavailable, worker restart, invalid ownership and dead-letter retry.
 - **Frontend:** key components, plus Playwright for login, create campaign and open dashboard.
-- **Load test:** send 100,000 unique events in batches, then resend a known share. Record hardware, batch size, concurrency, API p95 time, end-to-end events per second, failures and time to empty the queue. Raise rate limits only in the test setup. Reconcile the database: every unique valid event appears once and totals match. Claim only the measured results.
 
-### First prompt for your agent
+### Load test
 
-> Export this document as Markdown, save it as `SPEC.md` in an empty repository, check that both
-diagrams' details survived, and send:
+Send 100,000 unique events in batches, then resend a known share. Record hardware, batch size, concurrency, API p95 time, end-to-end events per second, failures and time to empty the queue. Raise rate limits only in the test setup. Reconcile the database: every unique valid event appears once and totals match. Claim only the measured results.
+
+### Single-run prompt for your agent
+
+> Export this updated document as Markdown. Add it to the existing repository as `SPEC-v2.md`, then send:
 >
-> Read SPEC.md completely. Treat it as the project requirements. List any contradictions, missing
-decisions or local setup blockers. Then give a file-by-file plan and acceptance checks for Phase 0
-> only. Wait for my approval before writing code. After approval, build Phase 0, run its checks, show
-> actual results, explain the code to me and stop.
+> Read SPEC-v2.md completely. It replaces the old SPEC.md and all earlier phase and approval instructions. Inspect the existing repository and reuse what works. After comparing both files, save v2 as SPEC.md. If a diagram is missing, use the text under sections 2 and 6. Build the entire MVP, including the assistant, in one continuous run. Follow W1 to W15 in section 8. Do not wait for approval between steps. Test and commit at each checkpoint and update docs/PROGRESS.md. Fix failures before building on them. Continue independent work when an external check is blocked. Stop only for the reasons in Run rules. Do not end after a plan or a scaffold. Never fake results or weaken tests. Finish with a table marking every requirement PASS, FAIL, BLOCKED or NOT VERIFIED, with evidence. Give run instructions, demo accounts without publishing secrets, known limits, a 5-minute demo script and a guide to explain the code. If the session ends early, send:
 >
-> Use section 2 text and section 6 text if a diagram is missing.
+> Read SPEC.md and docs/PROGRESS.md. Check git status and recent commits. Preserve uncommitted work, rerun the last checks and continue the single-run plan from the first unfinished item.
 
 ### Definition of done
 
-A fresh clone starts from documented steps, with filled demo screens. Required tests for completed phases pass in CI. Each completed upgrade has saved evidence. README covers setup, architecture, database diagram, API docs, screenshots, limits and trade-offs. No secrets or real personal data are in the repository. You can explain tenant context, RLS, locking, repeated delivery, attribution and rollback without the agent. You can make a small change and debug a failed test yourself.
+- A fresh clone starts from documented steps, with filled demo screens.
+- All required tests pass; remote CI is verified or clearly marked NOT VERIFIED.
+- Each completed upgrade has saved evidence.
+- README covers setup, architecture, database diagram, API docs, screenshots, limits and trade-offs.
+- No secrets or real personal data are in the repository.
+- You can explain tenant context, RLS, locking, repeated delivery, attribution and rollback without the agent.
+- You can make a small change and debug a failed test yourself.
