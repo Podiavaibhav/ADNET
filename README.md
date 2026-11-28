@@ -1,0 +1,153 @@
+# AdPilot
+
+A multi-tenant advertising campaign and analytics platform, built as a portfolio MVP for the
+DeltaX Associate Product Engineer (Full Stack) role. **All data is synthetic.** This is not an ad
+server and is not connected to any ad network.
+
+Full requirements: [SPEC.md](./SPEC.md). Decisions and trade-offs: [docs/decisions.md](./docs/decisions.md).
+
+## Status
+
+| Phase | Scope | State |
+| --- | --- | --- |
+| 0. Foundation | Repository, Compose, health checks, app shell, design tokens | **Built — gate verified** (see Verification) |
+| 1. Secure core | Schema, auth, roles, RLS, advertisers, users, audit, CI | Not started |
+| 2. Campaign product | Campaign APIs and screens, lifecycle, audit screen, seed | Not started |
+| 3. Delivery | Image publishing, deployment, rollback | Not started |
+| 4. Spend safety | Spend ledger and budget control | Not started |
+| 5. Events | API keys, ingestion, queue, worker, failed events | Not started |
+| 6. Analytics | Python attribution, dashboard, seed data | Not started |
+| 7. Observability | ELK, Kibana dashboard, tracing demo | Not started |
+| 8. Performance | SQL lab, k6 load test | Not started |
+| 9. Finish | Budget suggestions, polish, demo script | Not started |
+
+## Architecture
+
+```
+browser ──► nginx :8080 ──┬─► web   (Vue 3 SPA, static)
+                          ├─► api   (ASP.NET Core, /api/v1, /health)
+                          └─► (swagger in Development only)
+
+simulator ──X-Api-Key──► api ──► SQL Server
+                          └──► RabbitMQ ──► worker ──► SQL Server
+                          └──► Python attribution service (HTTP)
+
+api/worker ──JSON logs──► Logstash ──► Elasticsearch ──► Kibana   (--profile observability)
+```
+
+Only nginx publishes a host port. The database and any developer tooling bind to `127.0.0.1`.
+
+| Layer | Choice |
+| --- | --- |
+| Backend | C# / .NET 10 LTS, ASP.NET Core Web API (controllers), OpenAPI + Swagger UI |
+| Data | SQL Server 2022 Developer container, EF Core migrations (Phase 1) |
+| Frontend | Vue 3 Composition API, TypeScript, Vite, Vue Router, Pinia, Tailwind CSS v4, Lucide |
+| Messaging | RabbitMQ (Phase 5) |
+| Attribution | Python 3.12+, FastAPI, Pydantic, pytest (Phase 6) |
+
+## Repository layout
+
+```
+src/AdPilot.Api/        API host, health probes, auth and middleware (phases 1+)
+src/AdPilot.Application/ use cases and validation (phases 1+)
+src/AdPilot.Domain/     entities and business rules (phases 1+)
+src/AdPilot.Infrastructure/ EF Core, hand-written SQL, RabbitMQ (phases 1+)
+src/AdPilot.Worker/     event consumers (phase 5)
+attribution/            FastAPI service and pytest (phase 6)
+web/                    Vue app shell and screens
+infra/nginx/            single public entry point
+tools/                  seed, simulator, load and benchmark scripts
+docs/                   decisions, diagrams, evidence
+```
+
+## Run with Docker Compose
+
+Requires Docker with Compose v2.
+
+```bash
+cp .env.example .env     # then edit the placeholder passwords
+docker compose up --build
+```
+
+`db` starts first, then a one-time `setup` container creates the `AdPilot` database if it is missing and exits, then `api`, `web` and `nginx` start. The setup container is idempotent, so reruns and `docker compose run --rm setup` are safe. Phase 1 replaces its body with EF Core migrations under a separate migration login.
+
+Open <http://127.0.0.1:8080>. Health probes:
+
+```bash
+curl -i http://127.0.0.1:8080/health/live    # 200, does not touch dependencies
+curl -i http://127.0.0.1:8080/health/ready   # 200 only when SQL Server answers
+```
+
+Both return the same JSON shape:
+
+```json
+{ "status": "Healthy", "totalDurationMs": 2.5, "checks": [{ "name": "database", "status": "Healthy", "description": "SQL Server reachable.", "durationMs": 3.1 }] }
+```
+
+`/health/live` never touches the database, so a probe restart loop cannot be caused by a slow query.
+`/health/ready` runs the `database` check and returns 503 while SQL Server is unreachable.
+
+## Run without Docker
+
+Two terminals. The API and web app are independent processes; the Vite dev server proxies
+`/api` and `/health` to the API.
+
+```bash
+# 1. API (.NET 10 SDK required, or use the project-local SDK: export PATH="$PWD/.dotnet:$PATH")
+cd src/AdPilot.Api
+dotnet run            # http://127.0.0.1:5080
+
+# 2. Web
+cd web
+bun install
+bun run dev           # http://127.0.0.1:5173
+```
+
+Without a SQL Server connection string, `/health/ready` correctly reports `Unhealthy`
+(`Connection string 'Default' is not configured.`) while `/health/live` stays `Healthy`.
+
+## Checks
+
+```bash
+dotnet build -c Release                    # API
+cd web && bun run build                    # typecheck + production build
+```
+
+## Design tokens
+
+Colours, type sizes, radius and shadow live in `web/src/styles/tokens.css` as a Tailwind v4
+`@theme` block, so a token change propagates to every component. Inter is bundled locally
+through `@fontsource-variable/inter` — no font CDN at runtime.
+
+## Verification (Phase 0)
+
+Run on macOS 26.1, Apple Silicon, Docker 29.5.2 in an aarch64 VM with Rosetta (the SQL Server
+image is amd64-only). All results below are copied from the commands, not estimated.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| One command starts the stack | `docker compose up --build -d` | `api` healthy, `db` healthy, `web` up, `nginx` up; `setup` exited 0 |
+| Liveness | `curl /health/live` | `HTTP 200`, `{"status":"Healthy","checks":[]}` |
+| Readiness | `curl /health/ready` | `HTTP 200`, `database` = Healthy, "SQL Server reachable." |
+| Readiness while SQL Server is down | (observed before the database existed) | `HTTP 503`, `database` = Unhealthy |
+| Web app | `curl /` | `HTTP 200`, `<title>AdPilot — Campaign and analytics</title>` |
+| SPA deep link | `curl /campaigns` | `HTTP 200` (history-mode fallback) |
+| OpenAPI | `curl /swagger/index.html` | `HTTP 200` (Development only) |
+| Setup idempotency | `docker compose run --rm setup` | exit 0, still exactly one `AdPilot` database |
+| API build | `dotnet build -c Release` | succeeded, 0 warnings, 0 errors |
+| Web build | `bun run build` | `vue-tsc --noEmit` clean, 1753 modules, built in 303 ms |
+
+## Limits and trade-offs
+
+- Synthetic data only; no real spend, revenue or personal data.
+- The demo runs on one machine behind a single loopback-bound port.
+- Compose starts the database, API, web app and proxy. RabbitMQ, the worker and the Python
+  service join in their own phases; the API does not depend on them yet.
+- This machine has no Docker Desktop. The stack was verified with Colima (`colima start
+  --vm-type vz --vz-rosetta`). The compose plugin is found through the project-local
+  `.docker/config.json`, so run compose with `DOCKER_HOST` and `DOCKER_CONFIG` set as shown in
+  [docs/decisions.md](./docs/decisions.md).
+- SQL Server runs as an amd64 image under Rosetta. It works, but expect slower startup than on an
+  x86 host; readiness absorbs that with a 3-second connect timeout and a `service_healthy` gate.
+- The app shell currently renders empty states, by design: metric cards and charts render only real
+  API data, which arrives in Phase 6.

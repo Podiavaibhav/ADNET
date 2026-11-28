@@ -1,0 +1,13 @@
+# Local SDK and build output must not enter the API build context.
+.dotnet/
+.dotnet-install.log
+**/bin/
+**/obj/
+.git/
+.github/
+.docker/
+.cloud-attachments/
+web/
+docs/
+*.md
+.env

@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AdPilot.Api/AdPilot.Api.csproj" />
+  </Folder>
+</Solution>

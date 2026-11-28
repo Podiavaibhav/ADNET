@@ -1,0 +1,31 @@
+/*
+ * Design tokens (spec section 6). Every colour, type size and radius used by a
+ * component comes from here, so the visual system changes in one place.
+ * Tailwind v4 turns each token into a utility: --color-brand -> bg-brand / text-brand.
+ */
+@theme {
+  --color-page: #f8fafc;
+  --color-surface: #ffffff;
+  --color-ink: #0f172a;
+  --color-ink-secondary: #475569;
+  --color-line: #e2e8f0;
+  --color-brand: #4f46e5;
+  --color-brand-soft: #eef2ff;
+
+  /* Status always ships with a text label next to it. */
+  --color-ok: #15803d;
+  --color-warn: #b45309;
+  --color-danger: #b91c1c;
+
+  /* Inter is bundled locally through @fontsource-variable/inter. */
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --text-title: 1.5rem; /* page title 24px */
+  --text-section: 1rem; /* section heading 16px */
+  --text-body: 0.875rem; /* body 14px */
+  --text-figure: 1.75rem; /* key figure 28px */
+
+  --radius-card: 8px;
+
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+}

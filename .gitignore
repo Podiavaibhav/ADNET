@@ -1,0 +1,40 @@
+# ---- .NET ----
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+.vs/
+*.suo
+TestResults/
+coverage/
+.dotnet/
+.dotnet-install.log
+
+# ---- Node / Vite ----
+node_modules/
+dist/
+.vite/
+*.local
+
+# ---- Env & secrets ----
+.env
+.env.*
+!.env.example
+*.pfx
+*.key
+
+# ---- Chat attachments ----
+.cloud-attachments/
+
+# ---- Local docker CLI config (compose plugin path) ----
+.docker/
+
+# ---- Tools output ----
+docs/evidence/**/*.trx
+tools/**/out/
+
+# ---- OS / editor ----
+.DS_Store
+.idea/
+*.swp
