@@ -24,11 +24,11 @@ dist/
 *.pfx
 *.key
 
+# ---- Fresh-clone verification scratch directory ----
+.fresh-clone/
+
 # ---- Chat attachments ----
 .cloud-attachments/
-
-# ---- Local docker CLI config (compose plugin path) ----
-.docker/
 
 # ---- Tools output ----
 docs/evidence/**/*.trx

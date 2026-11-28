@@ -1,8 +1,8 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY src/AdPilot.Api/AdPilot.Api.csproj src/AdPilot.Api/
-RUN dotnet restore src/AdPilot.Api/AdPilot.Api.csproj
+COPY src/AdPilot.Api/AdPilot.Api.csproj src/AdPilot.Api/packages.lock.json src/AdPilot.Api/
+RUN dotnet restore src/AdPilot.Api/AdPilot.Api.csproj --locked-mode
 
 COPY src/ src/
 RUN dotnet publish src/AdPilot.Api/AdPilot.Api.csproj -c Release -o /app/publish --no-restore /p:UseAppHost=false

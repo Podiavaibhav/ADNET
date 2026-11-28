@@ -64,9 +64,38 @@ docs/                   decisions, diagrams, evidence
 
 Requires Docker with Compose v2.
 
+**On Docker Desktop,** two commands are enough:
+
 ```bash
 cp .env.example .env     # then edit the placeholder passwords
-docker compose up --build
+docker compose up --build -d
+```
+
+**On a machine without Docker Desktop** (this one), the stack runs in Colima and the Compose
+plugin lives outside the default config directory, so export both variables first. They are not
+persisted anywhere; they apply to the shell you run compose in. Without them `docker compose`
+fails with `unknown flag: --build`.
+
+```bash
+brew install colima docker docker-compose          # once
+colima start --vm-type vz --vz-rosetta --cpu 4 --memory 8 --disk 60   # once
+
+export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+export DOCKER_CONFIG="$PWD/.docker"   # committed; it only points Docker at Homebrew's plugin dir
+cp .env.example .env
+docker compose up --build -d
+```
+
+`.docker/config.json` is committed and contains no secrets — it only adds
+`/opt/homebrew/lib/docker/cli-plugins` to the plugin search path. Docker Desktop users can delete it
+and drop both exports.
+
+`--vz-rosetta` is required because the SQL Server image is amd64-only; see
+[docs/decisions.md](./docs/decisions.md) for the trade-off. To run a second, isolated copy of the
+stack (verification, or a demo alongside your own), give it its own project name and port:
+
+```bash
+ADPILOT_HTTP_PORT=8081 docker compose -p adpilot-verify up --build -d
 ```
 
 `db` starts first, then a one-time `setup` container creates the `AdPilot` database if it is missing and exits, then `api`, `web` and `nginx` start. The setup container is idempotent, so reruns and `docker compose run --rm setup` are safe. Phase 1 replaces its body with EF Core migrations under a separate migration login.
@@ -113,6 +142,30 @@ dotnet build -c Release                    # API
 cd web && bun run build                    # typecheck + production build
 ```
 
+## Toolchain and package manager
+
+- **Frontend: Bun only.** `bun install`, `bun run dev`, `bun run build`. `web/bun.lock` is committed
+  and the image build installs with `--frozen-lockfile`. Do not add `package-lock.json`,
+  `yarn.lock` or `pnpm-lock.yaml`.
+- **Backend: NuGet with a committed lock file.** `src/AdPilot.Api/packages.lock.json` is committed
+  and `RestorePackagesWithLockFile` is on, so `dotnet restore --locked-mode` fails rather than
+  silently resolving different transitive versions.
+- `.NET` SDK 10 is required; this machine uses a project-local copy at `.dotnet/` (gitignored).
+
+## Deferred to later phases
+
+These are deliberately absent from Phase 0 and are **not** stubs pretending to work:
+
+| Deferred | Arrives in |
+| --- | --- |
+| RabbitMQ broker, worker, retry/dead-letter queues | Phase 5 (events) |
+| Python FastAPI attribution service and its pytest suite | Phase 6 (analytics) |
+| ELK (`--profile observability`), Kibana dashboard export | Phase 7 (observability) |
+| EF Core migrations, application and migration logins, RLS policies | Phase 1 (secure core) |
+
+Until then `compose.yaml` starts `db`, `setup`, `api`, `web` and `nginx` only, and the API has no
+queue or Python dependency by design.
+
 ## Design tokens
 
 Colours, type sizes, radius and shadow live in `web/src/styles/tokens.css` as a Tailwind v4
@@ -142,11 +195,11 @@ image is amd64-only). All results below are copied from the commands, not estima
 - Synthetic data only; no real spend, revenue or personal data.
 - The demo runs on one machine behind a single loopback-bound port.
 - Compose starts the database, API, web app and proxy. RabbitMQ, the worker and the Python
-  service join in their own phases; the API does not depend on them yet.
-- This machine has no Docker Desktop. The stack was verified with Colima (`colima start
-  --vm-type vz --vz-rosetta`). The compose plugin is found through the project-local
-  `.docker/config.json`, so run compose with `DOCKER_HOST` and `DOCKER_CONFIG` set as shown in
-  [docs/decisions.md](./docs/decisions.md).
+  service are deferred to Phases 5 and 6 (see Deferred to later phases); the API does not depend
+  on them yet.
+- **The API currently connects as `sa`.** That is a Phase 0 placeholder so readiness has a real
+  login to test with. Phase 1 creates `adpilot_app` and `adpilot_migrator` and the API must never
+  use `sa` or an owner account again.
 - SQL Server runs as an amd64 image under Rosetta. It works, but expect slower startup than on an
   x86 host; readiness absorbs that with a 3-second connect timeout and a `service_healthy` gate.
 - The app shell currently renders empty states, by design: metric cards and charts render only real
