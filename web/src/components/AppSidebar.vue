@@ -51,7 +51,11 @@ function isActive(to: string) {
 
   <aside
     class="fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-line bg-surface transition-transform duration-150 lg:static lg:translate-x-0"
-    :class="ui.sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+    :class="
+      ui.sidebarOpen
+        ? 'translate-x-0'
+        : '-translate-x-full invisible lg:visible'
+    "
     aria-label="Main navigation"
   >
     <div class="flex h-16 items-center justify-between border-b border-line px-4">
