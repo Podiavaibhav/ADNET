@@ -204,24 +204,47 @@ dotnet test tests/AdPilot.BddTests/AdPilot.BddTests.csproj -c Release
 - SHA: `74f0611` "Fix pre-flight bugs and add observability"
 - 27 files changed, 800 insertions(+), 72 deletions(-)
 
-## W7–W15
+## W7 — Queue, API Keys, Ingestion & Simulator — IN PROGRESS
+
+### Added
+
+1. **tools/simulator/simulate.py**: Python simulator for generating synthetic events
+   - Accepts `--url`, `--api-key`, `--advertiser-id`, `--campaign-ids`, `--count`, `--batch-size`, `--correlation-id`
+   - Generates impressions (60%), clicks (30%), conversions (10%)
+   - Reports HTTP status codes and correlation IDs
+
+2. **tests/AdPilot.IntegrationTests/IngestQueueTests.cs**: 12 tests covering:
+   - Valid batch 202 Accepted with correlationId and queued messages (W7.1)
+   - Empty batch, >500 events, duplicate eventId -> 400 (W7.2a-c)
+   - Future occurredAt, conversion with campaignId, negative revenue, 3-decimal revenue, click without campaignId -> 400 (W7.2d-h)
+   - Missing/invalid/revoked API key -> 401 (W7.3)
+   - RabbitMQ unavailable -> 503 (W7.4)
+
+### W7 Test Status
+- **Running in background** (PID 96189) — RabbitMQ Testcontainers initializing (image pull + startup)
+
+### Commit
+- SHA: `5d7d35b` "Add W7 simulator and ingestion queue tests"
+- 3 files changed, 746 insertions(+), 1 deletion(-)
+
+## W8–W15
 
 Not started.
 
 ## Next action
 
-W7 — Queue: RabbitMQ, API keys, ingestion, publisher confirms, simulator.
+W7 tests running in background. After completion, proceed to W8 — Worker, Deduplication, Retries, DLQ & Failed Events.
 
 ## All tests (latest run)
 
 | Suite | Result |
 | --- | --- |
 | `AdPilot.UnitTests` | 67 passed, 0 failed |
-| `AdPilot.IntegrationTests` | 23 passed, 0 failed |
+| `AdPilot.IntegrationTests` | 23 passed, 0 failed (plus 12 W7 tests running) |
 | `AdPilot.BddTests` | 6 passed, 0 failed |
 | `attribution/pytest` | 13 passed, 0 failed |
 | `web/vitest` | 18 passed, 0 failed |
 
-Total: 124 tests, 0 failed.
+Total: 124 passed (plus 12 W7 tests in progress).
 
 Remote CI stays NOT VERIFIED.
