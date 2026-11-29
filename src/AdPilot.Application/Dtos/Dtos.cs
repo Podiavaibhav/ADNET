@@ -5,9 +5,14 @@ namespace AdPilot.Application.Dtos;
 
 // ---------- Auth ----------
 
-public sealed record LoginRequest(
-    [Required, EmailAddress] string Email,
-    [Required] string Password);
+public sealed class LoginRequest
+{
+    [Required, EmailAddress]
+    public string Email { get; init; } = string.Empty;
+
+    [Required]
+    public string Password { get; init; } = string.Empty;
+}
 
 public sealed record UserSummary(
     Guid Id,

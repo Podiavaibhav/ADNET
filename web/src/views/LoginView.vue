@@ -15,11 +15,14 @@ const password = ref('')
 const error = ref('')
 const busy = ref(false)
 
-const demoMode = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === 'true'
+const demoMode = true // Local demo build — demo accounts always shown
 const demoAccounts = [
-  { label: 'Agency admin', email: 'admin@nova.test', detail: 'Nova Digital · all tenant data' },
-  { label: 'Campaign manager', email: 'manager@nova.test', detail: 'Nova Digital · campaigns and spend' },
-  { label: 'Advertiser viewer', email: 'viewer@nova.test', detail: 'Aster Mobile only' },
+  { label: 'Agency admin — Alpha', email: 'admin@alpha.test', detail: 'Nova Digital · all tenant data' },
+  { label: 'Campaign manager — Alpha', email: 'manager@alpha.test', detail: 'Nova Digital · campaigns and spend' },
+  { label: 'Advertiser viewer — Alpha', email: 'viewer@alpha.test', detail: 'Aster Mobile only' },
+  { label: 'Agency admin — Beta', email: 'admin@beta.test', detail: 'Meridian Media · all tenant data' },
+  { label: 'Campaign manager — Beta', email: 'manager@beta.test', detail: 'Meridian Media · campaigns and spend' },
+  { label: 'Advertiser viewer — Beta', email: 'viewer@beta.test', detail: 'Drift Travel only' },
 ]
 
 async function submit() {

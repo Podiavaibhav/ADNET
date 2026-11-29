@@ -98,9 +98,10 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
 
         db.Tenants.Add(new Tenant { Id = spec.Id, Name = spec.Name });
 
-        var admin = NewUser(spec, "admin@", Roles.AgencyAdmin,
+        var emailDomain = spec.Slug == "nova" ? "alpha" : "beta";
+        var admin = NewUser(spec, $"admin@{emailDomain}.", Roles.AgencyAdmin,
             $"{spec.Name} Admin", null, passwords, now);
-        var manager = NewUser(spec, "manager@", Roles.CampaignManager,
+        var manager = NewUser(spec, $"manager@{emailDomain}.", Roles.CampaignManager,
             $"{spec.Name} Manager", null, passwords, now);
         db.Users.AddRange(admin, manager);
 
@@ -118,7 +119,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
             return advertiser;
         }).ToList();
 
-        var viewer = NewUser(spec, "viewer@", Roles.AdvertiserViewer,
+        var viewer = NewUser(spec, $"viewer@{emailDomain}.", Roles.AdvertiserViewer,
             $"{spec.Name} Viewer", advertisers[0].Id, passwords, now);
         db.Users.Add(viewer);
 
