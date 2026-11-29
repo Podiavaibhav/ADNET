@@ -213,7 +213,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public async Task<HttpClient> SignInAsync(string email)
     {
         var client = CreateClient();
-        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(email, Password));
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest { Email = email, Password = Password });
         Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<LoginResponse>(Json);
         Assert.NotNull(body);

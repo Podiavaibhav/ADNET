@@ -640,7 +640,10 @@
           "AdPilot.Domain": "[1.0.0, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.15, )",
           "Microsoft.Extensions.AI": "[11.0.1, )",
-          "RabbitMQ.Client": "[7.3.0, )"
+          "RabbitMQ.Client": "[7.3.0, )",
+          "Serilog": "[4.2.0, )",
+          "Serilog.Formatting.Compact": "[3.0.0, )",
+          "Serilog.Sinks.Console": "[6.0.0, )"
         }
       }
     }

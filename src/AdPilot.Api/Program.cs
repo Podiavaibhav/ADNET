@@ -3,8 +3,10 @@ using AdPilot.Api.Health;
 using AdPilot.Api.Middleware;
 using AdPilot.Api.Security;
 using AdPilot.Infrastructure;
+using AdPilot.Infrastructure.Observability;
 using AdPilot.Infrastructure.Persistence;
 using AdPilot.Infrastructure.Security;
+using AdPilot.Application.Settings;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
@@ -40,6 +42,15 @@ builder.Host.UseSerilog((context, services, configuration) =>
         .Enrich.FromLogContext()
         .Enrich.WithProperty("service", "adpilot-api")
         .WriteTo.Console(new CompactJsonFormatter());
+
+    var obsOptions = context.Configuration.GetSection("Observability").Get<ObservabilityOptions>();
+    if (!string.IsNullOrWhiteSpace(obsOptions?.LogstashHost))
+    {
+        var logstashSink = new LogstashTcpSink(
+            obsOptions.LogstashHost,
+            obsOptions.LogstashPort);
+        configuration.WriteTo.Sink(logstashSink);
+    }
 });
 
 builder.Services.AddAdPilotInfrastructure(builder.Configuration);

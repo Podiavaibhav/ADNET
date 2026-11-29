@@ -18,7 +18,7 @@ public class AuthAndCampaignTests(ApiFixture fixture)
     {
         var client = fixture.CreateClient();
         var login = await client.PostAsJsonAsync("/api/v1/auth/login",
-            new LoginRequest(ApiFixture.ManagerA, ApiFixture.Password));
+            new LoginRequest { Email = ApiFixture.ManagerA, Password = ApiFixture.Password });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
         var body = await login.Content.ReadFromJsonAsync<LoginResponse>(ApiFixture.Json);
@@ -51,7 +51,7 @@ public class AuthAndCampaignTests(ApiFixture fixture)
     {
         var client = fixture.CreateClient();
         var login = await client.PostAsJsonAsync("/api/v1/auth/login",
-            new LoginRequest(ApiFixture.AdminA, ApiFixture.Password));
+            new LoginRequest { Email = ApiFixture.AdminA, Password = ApiFixture.Password });
         var original = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
 
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/v1/auth/refresh", null)).StatusCode);
@@ -69,9 +69,9 @@ public class AuthAndCampaignTests(ApiFixture fixture)
     {
         var client = fixture.CreateClient();
         var wrong = await client.PostAsJsonAsync("/api/v1/auth/login",
-            new LoginRequest(ApiFixture.ManagerA, "not-the-password"));
+            new LoginRequest { Email = ApiFixture.ManagerA, Password = "not-the-password" });
         var unknown = await client.PostAsJsonAsync("/api/v1/auth/login",
-            new LoginRequest("nobody@alpha.test", ApiFixture.Password));
+            new LoginRequest { Email = "nobody@alpha.test", Password = ApiFixture.Password });
 
         Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, unknown.StatusCode);

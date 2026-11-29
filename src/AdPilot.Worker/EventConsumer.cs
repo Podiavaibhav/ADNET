@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdPilot.Application.Abstractions;
 using AdPilot.Application.Settings;
 using AdPilot.Infrastructure.Messaging;
@@ -216,7 +217,7 @@ public sealed class EventConsumer(
             ? campaign.GetGuid()
             : null;
         var userRef = root.GetProperty("userRef").GetString() ?? string.Empty;
-        var revenue = root.TryGetProperty("revenue", out var money) ? money.GetDecimal() : 0m;
+        var revenue = ParseRevenue(root.TryGetProperty("revenue", out var money) ? money : default);
         var occurredAt = root.GetProperty("occurredAt").GetDateTime().ToUniversalTime();
         var hash = AdPilot.Application.Services.IngestService.Hash(
             eventId, type, advertiserId, campaignId, userRef, revenue, occurredAt);
@@ -224,6 +225,17 @@ public sealed class EventConsumer(
         return new EventMessage(
             tenantId, eventId, type, advertiserId, campaignId, userRef, revenue,
             occurredAt, body, hash, correlationId);
+    }
+
+    private static decimal ParseRevenue(JsonElement money)
+    {
+        return money.ValueKind switch
+        {
+            JsonValueKind.Number => money.GetDecimal(),
+            JsonValueKind.String => decimal.Parse(money.GetString()!, CultureInfo.InvariantCulture),
+            JsonValueKind.Null => 0m,
+            _ => 0m,
+        };
     }
 
     private static int ReadAttempt(IReadOnlyBasicProperties? properties)

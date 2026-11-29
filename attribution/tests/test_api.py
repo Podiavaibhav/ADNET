@@ -57,3 +57,13 @@ def test_conversion_without_touches_is_unattributed():
 def test_negative_revenue_is_rejected():
     response = client.post("/attribute", json=payload(1, "-1.00"), headers=HEADERS)
     assert response.status_code == 422
+
+
+def test_correlation_id_is_echoed():
+    response = client.post(
+        "/attribute",
+        json=payload(1),
+        headers={**HEADERS, "X-Correlation-ID": "test-correlation-123"},
+    )
+    assert response.status_code == 200
+    assert response.headers.get("X-Correlation-ID") == "test-correlation-123"

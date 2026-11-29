@@ -44,10 +44,15 @@ async function submit() {
   }
 }
 
-function useDemo(account: string) {
+async function useDemo(account: string) {
   email.value = account
   password.value = 'Demo_Passw0rd!2026'
-  void submit()
+  await submit()
+  // Ensure navigation even if the router guard hasn't redirected yet
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+  if (router.currentRoute.value.path === '/login') {
+    await router.replace(redirect)
+  }
 }
 </script>
 

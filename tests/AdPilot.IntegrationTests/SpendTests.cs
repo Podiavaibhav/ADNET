@@ -26,7 +26,7 @@ public class SpendTests(ApiFixture fixture)
             HandleCookies = true,
         });
         var response = await client.PostAsJsonAsync("/api/v1/auth/login",
-            new LoginRequest(ApiFixture.ManagerA, ApiFixture.Password));
+            new LoginRequest { Email = ApiFixture.ManagerA, Password = ApiFixture.Password });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var body = await response.Content.ReadFromJsonAsync<LoginResponse>(ApiFixture.Json);

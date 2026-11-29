@@ -19,10 +19,17 @@ export class ApiError extends Error {
 
 export function setAccessToken(token: string | null) {
   accessToken = token
+  if (import.meta.env.VITE_DEMO_MODE === 'true') {
+    if (token) {
+      localStorage.setItem('adpilot_access_token', token)
+    } else {
+      localStorage.removeItem('adpilot_access_token')
+    }
+  }
 }
 
 export function getAccessToken(): string | null {
-  return accessToken
+  return accessToken ?? localStorage.getItem('adpilot_access_token')
 }
 
 interface ProblemDetails {

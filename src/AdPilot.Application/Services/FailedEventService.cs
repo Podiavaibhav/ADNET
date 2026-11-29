@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using AdPilot.Application.Abstractions;
 using AdPilot.Application.Common;
@@ -71,7 +72,7 @@ public sealed class FailedEventService(
                 ? campaign.GetGuid()
                 : null;
             var userRef = root.GetProperty("userRef").GetString() ?? string.Empty;
-            var revenue = root.TryGetProperty("revenue", out var money) ? money.GetDecimal() : 0m;
+            var revenue = ParseRevenue(root.TryGetProperty("revenue", out var money) ? money : default);
             var occurredAt = root.GetProperty("occurredAt").GetDateTime().ToUniversalTime();
             var payload = root.GetRawText();
             var hash = IngestService.Hash(eventId, type, advertiserId, campaignId, userRef, revenue, occurredAt);
@@ -83,6 +84,17 @@ public sealed class FailedEventService(
         {
             throw AppException.Conflict("The stored payload cannot be requeued.");
         }
+    }
+
+    private static decimal ParseRevenue(JsonElement money)
+    {
+        return money.ValueKind switch
+        {
+            JsonValueKind.Number => money.GetDecimal(),
+            JsonValueKind.String => decimal.Parse(money.GetString()!, CultureInfo.InvariantCulture),
+            JsonValueKind.Null => 0m,
+            _ => 0m,
+        };
     }
 
     /// <summary>Payloads are echoed without userRef so the UI shows safe details only.</summary>

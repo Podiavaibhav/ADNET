@@ -1,13 +1,12 @@
 FROM oven/bun:1-alpine AS build
 WORKDIR /app
-
-COPY package.json bun.lock ./
+COPY bun.lock package.json ./
 RUN bun install --frozen-lockfile
-
 COPY . .
-RUN echo "VITE_DEMO_MODE=${VITE_DEMO_MODE}" > .env.production && bun run build
+ARG VITE_DEMO_MODE
+ENV VITE_DEMO_MODE=${VITE_DEMO_MODE}
+RUN bun run build
 
-FROM nginx:1.27-alpine AS final
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

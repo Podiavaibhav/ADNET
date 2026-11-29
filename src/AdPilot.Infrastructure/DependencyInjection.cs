@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddSingleton<ITokenService, TokenService>();
         services.AddSingleton<IEventPublisher, RabbitMqEventPublisher>();
+        services.AddHttpContextAccessor();
 
         services.AddDbContext<AdPilotDbContext>((sp, options) =>
         {
@@ -61,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<SpendService>();
         services.AddScoped<AuditWriter>();
         services.AddScoped<AuditQueryService>();
+        services.AddScoped<FailedEventService>();
         services.AddScoped<AnalyticsService>();
         services.AddScoped<AttributionService>();
         services.AddScoped<IngestService>();

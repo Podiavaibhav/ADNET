@@ -7,10 +7,13 @@ the service never touches the database: it receives journeys and returns credits
 from __future__ import annotations
 
 import hmac
+import json
+import logging
 import os
 from decimal import Decimal, InvalidOperation
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
@@ -70,6 +73,8 @@ class AttributeResponse(CamelModel):
     results: list[ConversionResult]
 
 
+logger = logging.getLogger("adpilot-attribution")
+
 def _token() -> str:
     value = os.environ.get("INTERNAL_SERVICE_TOKEN", "")
     if not value:
@@ -86,6 +91,7 @@ def live() -> dict[str, str]:
 def attribute(
     request: AttributeRequest,
     x_internal_token: str | None = Header(default=None),
+    x_correlation_id: str | None = Header(default=None),
 ) -> AttributeResponse:
     if not x_internal_token or not hmac.compare_digest(x_internal_token, _token()):
         raise HTTPException(status_code=401, detail="invalid internal token")
@@ -93,6 +99,8 @@ def attribute(
         raise HTTPException(status_code=422, detail=f"at most {MAX_CONVERSIONS} conversions per batch")
 
     results: list[ConversionResult] = []
+    total_conversions = 0
+    total_revenue = Decimal("0")
     try:
         for conversion in request.conversions:
             if len(conversion.touches) > MAX_TOUCHES:
@@ -100,6 +108,8 @@ def attribute(
             if not conversion.touches:
                 continue
 
+            total_conversions += 1
+            total_revenue += conversion.revenue
             cents = int((conversion.revenue * 100).to_integral_value())
             credits = [
                 Credit(
@@ -116,4 +126,18 @@ def attribute(
     except (InvalidOperation, ValueError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
-    return AttributeResponse(results=results)
+    # Log structured JSON entry
+    log_entry = {
+        "service": "adpilot-attribution",
+        "correlationId": x_correlation_id or "unknown",
+        "conversions": total_conversions,
+        "revenue": str(total_revenue),
+        "outcome": "success",
+    }
+    logger.info(json.dumps(log_entry))
+
+    # Create response with correlation ID header
+    response = JSONResponse(content=AttributeResponse(results=results).model_dump())
+    if x_correlation_id:
+        response.headers["X-Correlation-ID"] = x_correlation_id
+    return response

@@ -86,7 +86,22 @@ public sealed class AssistantTools(
                         ("ROAS", Ratio(m.Roas), "Revenue ÷ spend"),
                         ("Conversions", m.Conversions.ToString("N0"), null),
                         ("Clicks", m.Clicks.ToString("N0"), $"CTR {Percent(m.Ctr)}"),
-                        ("Impressions", m.Impressions.ToString("N0"), null))),
+                        ("Impressions", m.Impressions.ToString("N0"), null)),
+                    [
+                        Chart("line", "Spend and revenue by UTC day", "INR",
+                            dashboard.Trend.Select(t => t.Date.ToString("dd MMM", CultureInfo.InvariantCulture)),
+                            $"Daily spend and {dashboard.Model} revenue, {from:dd MMM} to {to:dd MMM yyyy}.",
+                            ("Spend", dashboard.Trend.Select(t => t.Spend)),
+                            ("Revenue", dashboard.Trend.Select(t => t.Revenue))),
+                        Chart("funnel", "Delivery funnel", null,
+                            ["Impressions", "Clicks", "Conversions"],
+                            "Impressions, clicks and attributed conversions for the range.",
+                            ("Count", new decimal[] { m.Impressions, m.Clicks, m.Conversions })),
+                        Chart("donut", "Spend share by channel", "INR",
+                            dashboard.Channels.Select(c => c.Channel),
+                            "Share of spend by channel.",
+                            ("Spend", dashboard.Channels.Select(c => c.Spend))),
+                    ]),
             ],
             Facts(
                 ("spend", m.Spend), ("revenue", m.Revenue), ("roas", m.Roas),
@@ -115,7 +130,14 @@ public sealed class AssistantTools(
                     page.Items.Select(c => (
                         c.Name,
                         c.Status,
-                        (string?)$"{c.Channel} · {Money(c.Spent)} of {Money(c.Budget)}")).ToList()),
+                        (string?)$"{c.Channel} · {Money(c.Spent)} of {Money(c.Budget)}")).ToList(),
+                    [
+                        Chart("hbar", "Budget used", "INR",
+                            page.Items.Take(10).Select(c => c.Name),
+                            "Spent against budget for each listed campaign.",
+                            ("Spent", page.Items.Take(10).Select(c => c.Spent)),
+                            ("Budget", page.Items.Take(10).Select(c => c.Budget))),
+                    ]),
             ],
             Facts(("count", page.Total), ("spend", page.Items.Sum(c => c.Spent)), ("budget", page.Items.Sum(c => c.Budget))));
     }
@@ -182,7 +204,18 @@ public sealed class AssistantTools(
                         ("ROAS", Ratio(m.Roas), "Revenue ÷ spend"),
                         ("Conversions", m.Conversions.ToString("N0"), null),
                         ("Clicks", m.Clicks.ToString("N0"), $"CTR {Percent(m.Ctr)}"),
-                        ("CPA", Money(m.Cpa), "Spend ÷ conversions"))),
+                        ("CPA", Money(m.Cpa), "Spend ÷ conversions")),
+                    [
+                        Chart("line", "Daily spend and revenue", "INR",
+                            performance.Trend.Select(t => t.Date.ToString("dd MMM", CultureInfo.InvariantCulture)),
+                            $"Daily spend and {performance.Model} revenue for {c.Name}.",
+                            ("Spend", performance.Trend.Select(t => t.Spend)),
+                            ("Revenue", performance.Trend.Select(t => t.Revenue))),
+                        Chart("funnel", "Delivery funnel", null,
+                            ["Impressions", "Clicks", "Conversions"],
+                            "Impressions, clicks and attributed conversions for this campaign.",
+                            ("Count", new decimal[] { m.Impressions, m.Clicks, m.Conversions })),
+                    ]),
             ],
             Facts(("spend", m.Spend), ("revenue", m.Revenue), ("roas", m.Roas),
                 ("conversions", m.Conversions), ("clicks", m.Clicks)));
@@ -211,7 +244,18 @@ public sealed class AssistantTools(
                 Card("channels", "Channel comparison", $"{dashboard.Model} attribution · {from:dd MMM} – {to:dd MMM}",
                     dashboard.Channels.Select(c => (
                         c.Channel, Ratio(c.Roas),
-                        (string?)$"{Money(c.Spend)} spend · {Money(c.Revenue)} revenue · CTR {Percent(c.Ctr)}")).ToList()),
+                        (string?)$"{Money(c.Spend)} spend · {Money(c.Revenue)} revenue · CTR {Percent(c.Ctr)}")).ToList(),
+                    [
+                        Chart("bar", "ROAS by channel", "x",
+                            dashboard.Channels.Select(c => c.Channel),
+                            "Return on ad spend for each channel.",
+                            ("ROAS", dashboard.Channels.Select(c => c.Roas ?? 0m))),
+                        Chart("bar", "Spend and revenue by channel", "INR",
+                            dashboard.Channels.Select(c => c.Channel),
+                            "Spend beside attributed revenue for each channel.",
+                            ("Spend", dashboard.Channels.Select(c => c.Spend)),
+                            ("Revenue", dashboard.Channels.Select(c => c.Revenue))),
+                    ]),
             ],
             ChannelFacts(dashboard.Channels));
     }
@@ -249,7 +293,14 @@ public sealed class AssistantTools(
                 Card("attribution", "Attribution model comparison", $"{from:dd MMM} – {to:dd MMM yyyy}",
                     results.Models.Select(m => (
                         m.Model, Money(m.Revenue),
-                        (string?)$"{m.Conversions:N0} conversions · unattributed {m.UnattributedConversions:N0}")).ToList()),
+                        (string?)$"{m.Conversions:N0} conversions · unattributed {m.UnattributedConversions:N0}")).ToList(),
+                    [
+                        Chart("bar", "Attributed revenue by model", "INR",
+                            results.Models.Select(m => m.Model),
+                            "Attributed revenue and unattributed revenue under each model.",
+                            ("Attributed", results.Models.Select(m => m.Revenue)),
+                            ("Unattributed", results.Models.Select(m => m.UnattributedRevenue))),
+                    ]),
             ],
             ModelFacts(results.Models));
     }
@@ -289,7 +340,13 @@ public sealed class AssistantTools(
                             ("From", suggestion.FromCampaignName ?? "—", $"ROAS {Ratio(suggestion.LowestRoas)}"),
                             ("To", suggestion.ToCampaignName ?? "—", $"ROAS {Ratio(suggestion.HighestRoas)}"),
                             ("Move", Money(suggestion.MoveAmount), "10% of unused budget"))
-                        : Rows(("Result", "No move", suggestion.Reason))),
+                        : Rows(("Result", "No move", suggestion.Reason)),
+                    [
+                        Chart("hbar", "Last-touch ROAS by active campaign", "x",
+                            suggestion.Inputs.Select(i => i.Name),
+                            "ROAS of each campaign the rule compared.",
+                            ("ROAS", suggestion.Inputs.Select(i => i.Roas ?? 0m))),
+                    ]),
             ],
             Facts(("move", suggestion.MoveAmount), ("lowest", suggestion.LowestRoas), ("highest", suggestion.HighestRoas)));
     }
@@ -320,15 +377,28 @@ public sealed class AssistantTools(
         }
 
         return new ToolResult("explain_metric", $"{definition} {formula}.",
-            [Card("definition", metric.ToUpperInvariant(), "Definition", Rows(("Formula", formula, definition)))],
+            [
+                Card("definition", metric.ToUpperInvariant(), "Definition", Rows(("Formula", formula, definition)),
+                [
+                    new AssistantChart("formula", formula, null, [formula], [], definition),
+                ]),
+            ],
             new Dictionary<string, string>());
     }
 
     private static AssistantCard Card(
         string type, string title, string? subtitle,
-        IEnumerable<(string Label, string Value, string? Detail)> rows) =>
+        IEnumerable<(string Label, string Value, string? Detail)> rows,
+        IReadOnlyList<AssistantChart>? charts = null) =>
         new(type, title, subtitle,
-            rows.Select(r => new AssistantCardRow(r.Label, r.Value, r.Detail)).ToList());
+            rows.Select(r => new AssistantCardRow(r.Label, r.Value, r.Detail)).ToList(),
+            charts);
+
+    private static AssistantChart Chart(
+        string kind, string title, string? unit, IEnumerable<string> labels,
+        string? summary = null, params (string Name, IEnumerable<decimal> Values)[] series) =>
+        new(kind, title, unit, labels.ToList(),
+            series.Select(x => new AssistantSeries(x.Name, x.Values.ToList())).ToList(), summary);
 
     private static List<(string Label, string Value, string? Detail)> Rows(
         params (string Label, string Value, string? Detail)[] rows) => rows.ToList();

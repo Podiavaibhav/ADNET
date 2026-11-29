@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using AdPilot.Application.Abstractions;
 using AdPilot.Application.Common;
 using AdPilot.Application.Settings;
 using AdPilot.Domain;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Globalization;
@@ -20,7 +22,8 @@ namespace AdPilot.Infrastructure.Attribution;
 public sealed class PythonAttributionClient(
     HttpClient http,
     IOptions<PythonOptions> options,
-    ILogger<PythonAttributionClient> logger) : IAttributionClient
+    ILogger<PythonAttributionClient> logger,
+    IHttpContextAccessor httpContext) : IAttributionClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -51,6 +54,11 @@ public sealed class PythonAttributionClient(
             Content = JsonContent.Create(request, options: Json),
         };
         message.Headers.Add("X-Internal-Token", options.Value.Token);
+
+        var correlationId = httpContext.HttpContext?.TraceIdentifier
+            ?? Activity.Current?.Id
+            ?? Guid.NewGuid().ToString("N");
+        message.Headers.Add("X-Correlation-ID", correlationId);
 
         HttpResponseMessage response;
         try

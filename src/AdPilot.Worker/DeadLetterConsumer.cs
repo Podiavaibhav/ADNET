@@ -106,9 +106,9 @@ public sealed class DeadLetterConsumer(
         tenantScope.Set(tenantId);
         var db = scope.ServiceProvider.GetRequiredService<AdPilotDbContext>();
 
-        var exists = await db.FailedEvents
-            .AnyAsync(f => f.TenantId == tenantId && f.EventId == eventId, ct);
-        if (!exists)
+        var existing = await db.FailedEvents
+            .FirstOrDefaultAsync(f => f.TenantId == tenantId && f.EventId == eventId, ct);
+        if (existing is null)
         {
             db.FailedEvents.Add(new FailedEvent
             {
@@ -126,6 +126,16 @@ public sealed class DeadLetterConsumer(
             await db.SaveChangesAsync(ct);
             logger.LogWarning(
                 "Saved failed event {EventId} for tenant {TenantId}", eventId, tenantId);
+        }
+        else if (existing.Status == FailedEventStatus.Retried)
+        {
+            existing.Status = FailedEventStatus.Pending;
+            existing.Attempts += attempts;
+            existing.Reason = reason.Length > 400 ? reason[..400] : reason;
+            existing.UpdatedAt = clock.UtcNow;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation(
+                "Restored failed event {EventId} from Retried to Pending for tenant {TenantId}", eventId, tenantId);
         }
 
         await channel.BasicAckAsync(args.DeliveryTag, false, ct);

@@ -4,6 +4,7 @@ using AdPilot.Domain;
 using AdPilot.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -28,13 +29,15 @@ public sealed class TransientEventException(string message) : Exception(message)
 /// </summary>
 public sealed class EventProcessor(
     IServiceScopeFactory scopes,
+    IHostEnvironment environment,
     IOptions<ObservabilityOptions> observability,
     ILogger<EventProcessor> logger)
 {
     public async Task<ProcessOutcome> ProcessAsync(EventMessage message, int attempt, CancellationToken ct)
     {
         var fault = observability.Value.FaultEventId;
-        if (!string.IsNullOrWhiteSpace(fault)
+        if (environment.IsDevelopment()
+            && !string.IsNullOrWhiteSpace(fault)
             && Guid.TryParse(fault, out var faultId)
             && faultId == message.EventId)
         {
