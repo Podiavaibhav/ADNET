@@ -23,4 +23,4 @@ RUN apt-get update \
 COPY --from=build /app/publish .
 USER $APP_UID
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "AdPilot.Api.dll"]
+CMD ["sh", "-c", "ASPNETCORE_URLS=http://+:${PORT:-8080} dotnet AdPilot.Api.dll"]
