@@ -9,35 +9,41 @@ import {
   Target,
   X,
 } from 'lucide-vue-next'
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
+import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
 const route = useRoute()
+const auth = useAuthStore()
 
-const groups = [
-  {
-    label: 'Performance',
-    items: [
-      { label: 'Dashboard', to: '/', icon: LayoutDashboard },
-      { label: 'Campaigns', to: '/campaigns', icon: Megaphone },
-      { label: 'Attribution', to: '/attribution', icon: Target },
-    ],
-  },
-  {
-    label: 'Manage',
-    items: [
-      { label: 'Advertisers', to: '/advertisers', icon: Building2 },
-      { label: 'Failed events', to: '/failed-events', icon: AlertCircle },
-      { label: 'Audit log', to: '/audit-log', icon: FileText },
-      { label: 'Settings', to: '/settings', icon: Settings },
-    ],
-  },
-]
+const groups = computed(() => {
+  const performance = [
+    { label: 'Dashboard', to: '/', icon: LayoutDashboard },
+    { label: 'Campaigns', to: '/campaigns', icon: Megaphone },
+    { label: 'Attribution', to: '/attribution', icon: Target },
+  ]
+
+  const manage = [
+    { label: 'Advertisers', to: '/advertisers', icon: Building2 },
+    { label: 'Failed events', to: '/failed-events', icon: AlertCircle },
+  ]
+
+  if (auth.isAdmin) {
+    manage.push({ label: 'Audit log', to: '/audit-log', icon: FileText })
+    manage.push({ label: 'Settings', to: '/settings', icon: Settings })
+  }
+
+  return [
+    { label: 'Performance', items: performance },
+    { label: 'Manage', items: manage },
+  ]
+})
 
 function isActive(to: string) {
-  return route.path === to
+  return to === '/' ? route.path === '/' : route.path.startsWith(to)
 }
 </script>
 
@@ -51,17 +57,13 @@ function isActive(to: string) {
 
   <aside
     class="fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-line bg-surface transition-transform duration-150 lg:static lg:translate-x-0"
-    :class="
-      ui.sidebarOpen
-        ? 'translate-x-0'
-        : '-translate-x-full invisible lg:visible'
-    "
+    :class="ui.sidebarOpen ? 'translate-x-0' : '-translate-x-full invisible lg:visible'"
     aria-label="Main navigation"
   >
     <div class="flex h-16 items-center justify-between border-b border-line px-4">
       <div>
         <p class="text-section font-semibold tracking-tight">AdPilot</p>
-        <p class="text-xs text-ink-secondary">DeltaX full-stack demo</p>
+        <p class="text-xs text-ink-secondary">{{ auth.user?.tenantName ?? 'DeltaX demo' }}</p>
       </div>
       <button
         type="button"

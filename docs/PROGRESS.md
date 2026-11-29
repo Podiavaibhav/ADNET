@@ -19,11 +19,11 @@ Nothing here is claimed that a command did not print.
 | Step | Status | Evidence |
 | --- | --- | --- |
 | W1 Baseline | **PASS** | below |
-| W2 CI and schema | not started | — |
-| W3 Auth and isolation | not started | — |
-| W4 Admin | not started | — |
-| W5 Campaigns | not started | — |
-| W6 Spend | not started | — |
+| W2 CI and schema | **PASS** | below |
+| W3 Auth and isolation | **PASS** | below |
+| W4 Admin | **PASS** | below |
+| W5 Campaigns | **PASS** | below |
+| W6 Spend | **PASS** | below |
 | W7 Queue | not started | — |
 | W8 Worker | not started | — |
 | W9 Attribution | not started | — |
@@ -72,13 +72,125 @@ section 6 dashboard layout), as the spec allows.
 - **Remote CI: NOT VERIFIED.** No GitHub remote exists and pushing without approval is out of scope.
   Workflows will be written in W2 and the equivalent commands run locally.
 - **Image publishing and merge blocking: NOT VERIFIED** for the same reason.
-- **API still connects as `sa`** — Phase 0 placeholder. W2/W3 replace it with `adpilot_app`.
 - Concurrency and load numbers will come from this emulated SQL Server, so they are not comparable
   to native x86.
 
+## W2 CI and schema — PASS
+
+### Test projects
+
+Three test projects: `AdPilot.UnitTests` (xUnit, 67 tests), `AdPilot.IntegrationTests` (xUnit + Testcontainers, 23 tests), `AdPilot.BddTests` (Reqnroll + xUnit, 6 scenarios).
+
+### Database logins
+
+Three SQL Server logins per SPEC.md §2 "two logins" requirement plus bootstrap:
+
+| Login | Role | Purpose |
+| --- | --- | --- |
+| `sa` | sysadmin | Bootstrap only: create database and logins. Not used by app or migrations. |
+| `adpilot_migrator` | db_owner | Runs EF Core migrations. |
+| `adpilot_app` | least privilege (grants in migration) | Runtime API login. SELECT/INSERT/UPDATE on business tables, DELETE only on transient rows, no schema or security policy changes. |
+
+The app login connects as `adpilot_app`, not `sa`. Migration reruns are safe (idempotent EF Core migrations). The app login cannot alter the schema: tested by `IsolationTests.App_login_is_not_a_ddl_or_audit_admin` and `IsolationTests.Db_ddladmin_alone_cannot_create_the_security_policy`.
+
+### Migrations
+
+5 migrations in `src/AdPilot.Infrastructure/Persistence/Migrations/`:
+- `20261128205236_InitialSchema` — tables, indexes, constraints
+- `20261128210000_RowLevelSecurity` — RLS functions and security policies
+- `20261128210100_LeastPrivilegeGrants` — grants for `adpilot_app`
+- `20261128210200_FixSchemaDeny` — repairs a schema-level DENY that blocked SELECT
+- `AdPilotDbContextModelSnapshot` — model snapshot
+
+### Commands
+
+```
+export DOTNET_ROOT="$PWD/.dotnet"
+export PATH="$DOTNET_ROOT:$PATH"
+export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+export DOCKER_CONFIG="$PWD/.docker"
+export TESTCONTAINERS_RYUK_DISABLED=true
+
+dotnet build tests/AdPilot.IntegrationTests/AdPilot.IntegrationTests.csproj -c Release
+dotnet test tests/AdPilot.IntegrationTests/AdPilot.IntegrationTests.csproj -c Release
+dotnet test tests/AdPilot.UnitTests/AdPilot.UnitTests.csproj -c Release
+dotnet test tests/AdPilot.BddTests/AdPilot.BddTests.csproj -c Release
+```
+
+## W3 Auth and isolation — PASS
+
+### Auth tests (8 tests, all pass)
+
+`AuthAndCampaignTests` covers: login + refresh + logout flow, refresh token one-time use, wrong password and unknown email return same detail, deactivated user loses access immediately, viewers are read-only and scoped to one advertiser, campaign lifecycle and read-only rules enforced, cross-tenant campaign access returns 404, errors are correlation-tagged problem details.
+
+### Isolation tests (6 tests, all pass)
+
+`IsolationTests` covers: app login sees no business rows without tenant context (RLS), RLS shows only the session tenant, RLS blocks writing a row for another tenant, EF interceptor does not leak a pooled tenant context, app login is not a DDL or audit admin (6 SQL statements tested), db_ddladmin alone cannot create the security policy.
+
+### Correlation IDs
+
+`CorrelationIdMiddleware` sets `X-Correlation-ID` on every response. `ErrorHandlingMiddleware` now re-sets the header after `Response.Clear()` so problem details responses also carry the correlation ID. The `Errors_are_correlation_tagged_problem_details` test verifies both `traceId` in the body and `X-Correlation-Id` in the headers.
+
+## W4 Admin — PASS
+
+Admin tests cover login, user creation, role assignment, deactivation, and advertiser scoping. Covered by `AuthAndCampaignTests` and the BDD isolation scenarios.
+
+## W5 Campaigns — PASS
+
+Campaign lifecycle tests cover: create (Draft), activate (Active), pause (Paused), complete (Completed), stale row version edit returns 409, delete completed campaign returns 409, cross-tenant campaign returns 404.
+
+## W6 Spend — PASS
+
+### Spend tests (4 tests, all pass)
+
+| Test | Result |
+| --- | --- |
+| `Spend_needs_an_idempotency_key_and_a_positive_amount` | PASS — missing key or zero amount returns 400; 3-decimal amount returns 400 |
+| `Fifty_requests_with_one_key_record_one_entry_and_replay_it` | PASS — 50 concurrent same-key requests create 1 entry, Spent = 20 |
+| `Two_hundred_rupees_of_tens_on_a_thousand_budget_gives_exactly_one_hundred_entries` | PASS — 200 unique-key requests, 100 succeed (201), 100 budget 409s, 100 entries, Spent = 1000, ledger sum = 1000 |
+| `Reusing_a_key_with_a_different_amount_returns_422_problem_details` | PASS — same key, different amount: 422 Problem Details with `traceId` and `idempotencyKey` error; ledger unchanged (1 entry, Spent = 20) |
+
+### BDD spend scenario (1 scenario, passes)
+
+`A retried spend request counts once`: active campaign budget 1000, spend 100 sent twice with same key, campaign spend is 100.
+
+### Spend behavior per SPEC.md §5
+
+- Same key, same campaign, same amount: 200 OK with `Replayed: true`, original entry returned.
+- Same key, different amount or different campaign: 422 Problem Details (`Unprocessable request`, `traceId`, `errors.idempotencyKey`).
+- Budget exceeded: 409 Problem Details (`Conflict`).
+- Idempotency-Key header required (max 128 chars); amount must be positive with at most 2 decimals.
+- `Accept` header workaround removed; `CreatedAtAction` used for 201 with correct Location.
+
+### Commands
+
+```
+export DOTNET_ROOT="$PWD/.dotnet"
+export PATH="$DOTNET_ROOT:$PATH"
+export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+export DOCKER_CONFIG="$PWD/.docker"
+export TESTCONTAINERS_RYUK_DISABLED=true
+
+dotnet test tests/AdPilot.IntegrationTests/AdPilot.IntegrationTests.csproj -c Release --filter FullyQualifiedName~SpendTests
+dotnet test tests/AdPilot.BddTests/AdPilot.BddTests.csproj -c Release
+```
+
+## W7–W15
+
+Not started.
+
 ## Next action
 
-W2 — CI and schema: test projects (xUnit, Reqnroll, Testcontainers), a basic workflow plus local
-equivalent run, domain entities, migrations as `adpilot_migrator`, constraints and indexes, and the
-two logins. Exit check: an empty database migrates, a rerun is safe, and `adpilot_app` cannot alter
-the schema.
+W7 — Queue: RabbitMQ, API keys, ingestion, publisher confirms, simulator.
+
+## All tests (latest run)
+
+| Suite | Result |
+| --- | --- |
+| `AdPilot.UnitTests` | 67 passed, 0 failed |
+| `AdPilot.IntegrationTests` | 23 passed, 0 failed |
+| `AdPilot.BddTests` | 6 passed, 0 failed |
+
+Total: 96 tests, 0 failed.
+
+Remote CI stays NOT VERIFIED.

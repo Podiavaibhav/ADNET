@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export DOTNET_ROOT="$PWD/.dotnet"
+export PATH="$DOTNET_ROOT:$PATH"
+
+# Colima-local Docker
+export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+export DOCKER_CONFIG="$PWD/.docker"
+
+# Testcontainers on Colima: disable Ryuk reaping (no privileged reaper inside Colima)
+# Intentionally ends on a variable the script was not given, so CI/local never silently inherit a wrong value.
+if [[ -n "${TESTCONTAINERS_RYUK_DISABLED:-}" ]]; then
+  echo "TESTCONTAINERS_RYUK_DISABLED already set to '${TESTCONTAINERS_RYUK_DISABLED}' — refusing to override."
+  exit 1
+fi
+export TESTCONTAINERS_RYUK_DISABLED=true
+
+echo "Environment setup complete:"
+echo "  DOTNET_ROOT=$DOTNET_ROOT"
+echo "  DOCKER_HOST=$DOCKER_HOST"
+echo "  DOCKER_CONFIG=$DOCKER_CONFIG"
+echo "  TESTCONTAINERS_RYUK_DISABLED=$TESTCONTAINERS_RYUK_DISABLED"
+echo "  PATH=$PATH"

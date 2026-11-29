@@ -1,9 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-/** Shell-level UI state: the navigation drawer below the lg breakpoint. */
+/** Shell-level UI state: navigation drawer and the assistant panel. */
 export const useUiStore = defineStore('ui', () => {
   const sidebarOpen = ref(false)
+  const assistantOpen = ref(false)
+  const toast = ref<{ message: string; tone: 'ok' | 'danger' } | null>(null)
+  let toastTimer: ReturnType<typeof setTimeout> | null = null
 
   function openSidebar() {
     sidebarOpen.value = true
@@ -17,5 +20,31 @@ export const useUiStore = defineStore('ui', () => {
     sidebarOpen.value = !sidebarOpen.value
   }
 
-  return { sidebarOpen, openSidebar, closeSidebar, toggleSidebar }
+  function openAssistant() {
+    assistantOpen.value = true
+  }
+
+  function closeAssistant() {
+    assistantOpen.value = false
+  }
+
+  function notify(message: string, tone: 'ok' | 'danger' = 'ok') {
+    toast.value = { message, tone }
+    if (toastTimer) clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => {
+      toast.value = null
+    }, 4000)
+  }
+
+  return {
+    sidebarOpen,
+    assistantOpen,
+    toast,
+    openSidebar,
+    closeSidebar,
+    toggleSidebar,
+    openAssistant,
+    closeAssistant,
+    notify,
+  }
 })

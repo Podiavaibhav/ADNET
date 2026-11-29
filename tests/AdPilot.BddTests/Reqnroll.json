@@ -1,0 +1,9 @@
+{
+  "$schema": "schemas.reqnroll.net/reqnroll-config-latest.json",
+  "language": {
+    "feature": "en-US"
+  },
+  "trace": {
+    "traceRequest": false
+  }
+}

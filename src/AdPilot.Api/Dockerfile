@@ -1,7 +1,12 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
+COPY Directory.Build.props ./
+COPY src/AdPilot.Domain/AdPilot.Domain.csproj src/AdPilot.Domain/packages.lock.json src/AdPilot.Domain/
+COPY src/AdPilot.Application/AdPilot.Application.csproj src/AdPilot.Application/packages.lock.json src/AdPilot.Application/
+COPY src/AdPilot.Infrastructure/AdPilot.Infrastructure.csproj src/AdPilot.Infrastructure/packages.lock.json src/AdPilot.Infrastructure/
 COPY src/AdPilot.Api/AdPilot.Api.csproj src/AdPilot.Api/packages.lock.json src/AdPilot.Api/
+
 RUN dotnet restore src/AdPilot.Api/AdPilot.Api.csproj --locked-mode
 
 COPY src/ src/

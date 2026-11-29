@@ -1,5 +1,10 @@
 name: adpilot
 
+# First run: copy .env.example to .env (or run scripts/setup-env.sh), then
+#   docker compose up --build
+# Only nginx publishes a host port. Everything else is on the compose network,
+# and developer tools bind to 127.0.0.1.
+
 services:
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -20,26 +25,66 @@ services:
         ]
       interval: 10s
       timeout: 5s
-      retries: 12
+      retries: 18
       start_period: 30s
     restart: unless-stopped
 
-  # One-time, idempotent setup container. Phase 0 only needs the database to
-  # exist so readiness has something real to check; Phase 1 replaces the body
-  # with EF Core migrations run under a separate migration login.
-  setup:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+  rabbitmq:
+    image: rabbitmq:4.2-management-alpine
     environment:
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-adpilot}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    ports:
+      # Management UI for local debugging only.
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  # One-time, idempotent: database + logins (bootstrap only), migrations as the
+  # migrator login, then deterministic demo data.
+  setup:
+    build:
+      context: .
+      dockerfile: src/AdPilot.Setup/Dockerfile
+    environment:
+      ConnectionStrings__Bootstrap: Server=db,1433;Database=AdPilot;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False
+      ConnectionStrings__Migrator: Server=db,1433;Database=AdPilot;User Id=${MIGRATOR_DB_USER:-adpilot_migrator};Password=${MIGRATOR_DB_PASSWORD};TrustServerCertificate=True;Encrypt=False
+      ConnectionStrings__Default: Server=db,1433;Database=AdPilot;User Id=${APP_DB_USER:-adpilot_app};Password=${APP_DB_PASSWORD};TrustServerCertificate=True;Encrypt=False
+      APP_DB_USER: ${APP_DB_USER:-adpilot_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      MIGRATOR_DB_USER: ${MIGRATOR_DB_USER:-adpilot_migrator}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD}
+      Demo__Enabled: ${DEMO_ENABLED:-true}
     depends_on:
       db:
         condition: service_healthy
-    entrypoint: ["/bin/bash", "-c"]
-    command:
-      - >-
-        /opt/mssql-tools18/bin/sqlcmd -C -S db -U sa -P "$$MSSQL_SA_PASSWORD" -b
-        -Q "IF DB_ID('AdPilot') IS NULL CREATE DATABASE AdPilot;"
     restart: "no"
+
+  attribution:
+    build:
+      context: attribution
+      dockerfile: Dockerfile
+    environment:
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
+    # Internal only: no ports published.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/health/live', timeout=3)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
 
   api:
     build:
@@ -48,16 +93,59 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__Default: ${ConnectionStrings__Default:?set ConnectionStrings__Default in .env}
+      ConnectionStrings__Default: Server=db,1433;Database=AdPilot;User Id=${APP_DB_USER:-adpilot_app};Password=${APP_DB_PASSWORD};TrustServerCertificate=True;Encrypt=False
+      Jwt__Issuer: ${JWT_ISSUER:-adpilot-local}
+      Jwt__Audience: ${JWT_AUDIENCE:-adpilot-web}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY in .env}
+      Cookies__Secure: "false"
+      Demo__Enabled: ${DEMO_ENABLED:-true}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
+      RabbitMq__User: ${RABBITMQ_USER:-adpilot}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
+      AttributionService__BaseUrl: http://attribution:8000
+      AttributionService__Token: ${INTERNAL_SERVICE_TOKEN}
+      Assistant__Mode: ${ASSISTANT_MODE:-guided}
+      Observability__LogstashHost: ${LOGSTASH_HOST:-}
+      Observability__FaultEventId: ${FAULT_EVENT_ID:-}
     depends_on:
       setup:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      attribution:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/AdPilot.Worker/Dockerfile
+    environment:
+      DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__Default: Server=db,1433;Database=AdPilot;User Id=${APP_DB_USER:-adpilot_app};Password=${APP_DB_PASSWORD};TrustServerCertificate=True;Encrypt=False
+      Jwt__Issuer: ${JWT_ISSUER:-adpilot-local}
+      Jwt__Audience: ${JWT_AUDIENCE:-adpilot-web}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
+      RabbitMq__User: ${RABBITMQ_USER:-adpilot}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
+      Observability__LogstashHost: ${LOGSTASH_HOST:-}
+      Observability__FaultEventId: ${FAULT_EVENT_ID:-}
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   web:
@@ -82,3 +170,4 @@ services:
 
 volumes:
   db-data:
+  rabbitmq-data:

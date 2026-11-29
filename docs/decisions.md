@@ -167,6 +167,65 @@ Deferred on purpose, not forgotten: RabbitMQ broker plus worker and retry/dead-l
 `--profile observability`) to Phase 7. Until then `compose.yaml` runs `db`, `setup`, `api`, `web`,
 `nginx`, and the API has no queue or Python dependency.
 
+## W2–W6 Decisions
+
+### D-016 ErrorHandlingMiddleware re-sets correlation ID after Clear()
+
+`CorrelationIdMiddleware` sets `X-Correlation-ID` on the response. `ErrorHandlingMiddleware` calls
+`context.Response.Clear()`, which clears headers. Problem Details responses (404, 422, 409, 500) were
+losing the correlation ID header, so `Errors_are_correlation_tagged_problem_details` failed at the
+`X-Correlation-Id` header assertion.
+
+Fix: re-set `context.Response.Headers[CorrelationIdMiddleware.Header]` after `Clear()` in
+`ErrorHandlingMiddleware.WriteAsync`. Also switched from `WriteAsJsonAsync` to manual
+`JsonSerializer.Serialize` + `WriteAsync` so the `application/problem+json` Content-Type is not
+overridden by content negotiation.
+
+*Rejected:* suppress `Clear()`. The middleware must replace any in-flight response body.
+
+### D-017 Spend key mismatch returns 422, not 409 (per SPEC.md §5 item 3)
+
+SPEC.md line 225: "Same campaign and payload returns the original result. Anything different returns 422."
+Line 226: "For a new request, require Active status and `Spent + Amount <= Budget`; otherwise return 409."
+
+The original implementation returned 409 for both key mismatches and budget exceeded. Corrected:
+key mismatch (different amount or different campaign) → 422 Problem Details; budget exceeded → 409.
+
+`AppException.Unprocessable` gained an optional `field` parameter (like `Validation`) so the error
+names the `idempotencyKey` field.
+
+### D-018 BDD tests use a shared fixture with BeforeTestRun setup
+
+Reqnroll step definitions receive `ApiFixture` via constructor injection, but Reqnroll's DI does not
+manage xUnit `ICollectionFixture` lifecycle (no `InitializeAsync` call). The `ApiFixture` requires
+`InitializeAsync()` to start the SQL Server container, provision the database, run migrations and seed
+data.
+
+Fix: a `[BeforeTestRun]` hook in `BddSetup` creates and initializes one `ApiFixture` for the test
+run; step definitions use `BddSetup.Fixture`. The fixture is shared across all BDD scenarios, matching
+the integration tests' collection fixture behavior. Each BDD scenario uses a unique idempotency key
+(`bdd-retry-{Guid}`) to avoid cross-scenario key collisions.
+
+### D-019 BDD project references IntegrationTests for shared fixture
+
+The BDD project needs `ApiFixture` (Testcontainers + WebApplicationFactory setup) which lives in
+`AdPilot.IntegrationTests`. Added a project reference from `AdPilot.BddTests` to
+`AdPilot.IntegrationTests`. Both are test projects; this is acceptable because they share the same
+test infrastructure and the reference does not create a circular dependency (BDD → IntegrationTests →
+API/Domain/Application/Infrastructure).
+
+*Cost:* the BDD project transitively pulls in the integration test dependencies. Kept minimal by
+referencing only the fixture project, not duplicating setup code.
+
+### D-020 CreatedAtAction retained for spend 201 response
+
+The spend controller returns `CreatedAtAction(nameof(RecordSpend), new { id }, result)` for new
+entries. This gives a proper `Location` header pointing to the spend endpoint for the campaign. The
+previous `StatusCode(201, result)` did not set `Location`.
+
+*Rejected:* reverting to `StatusCode(201)`. The `Location` header is useful for clients that want to
+retrieve the created entry.
+
 ## Open decisions
 
 1. **RLS seeding path.** The setup container must set `SESSION_CONTEXT` per tenant while seeding RLS
@@ -180,11 +239,11 @@ Every line below is copied from a command that was run, not estimated.
 | --- | --- | --- |
 | API builds | `dotnet build -c Release` | Build succeeded, 0 warnings, 0 errors |
 | Web typecheck + build | `bun run build` | `vue-tsc --noEmit` clean, 1753 modules transformed, built in 303 ms |
-| Readiness without any database | `curl -i /health/ready` (API run standalone) | `HTTP 503`, `database` = Unhealthy, "Connection string 'Default' is not configured." |
+| Readiness without any database | `curl -i /health/ready` (API run standalone) | `HTTP 503`, `database` = Unhealthy, \"Connection string 'Default' is not configured.\" |
 | One command starts the stack | `docker compose up --build -d` | `setup` exited 0; `api` healthy; `db` healthy; `web` up; `nginx` up |
-| Liveness through nginx | `curl -i 127.0.0.1:8080/health/live` | `HTTP 200`, `{"status":"Healthy","totalDurationMs":0.1,"checks":[]}` |
-| Readiness through nginx | `curl -i 127.0.0.1:8080/health/ready` | `HTTP 200`, `database` = Healthy, "SQL Server reachable.", 437.7 ms |
-| Readiness while the database was missing | `curl -i 127.0.0.1:8080/health/ready` | `HTTP 503`, `database` = Unhealthy, "SQL Server unreachable." (cause found in the DB log: 18456 state 38) |
+| Liveness through nginx | `curl -i 127.0.0.1:8080/health/live` | `HTTP 200`, `{\"status\":\"Healthy\",\"totalDurationMs\":0.1,\"checks\":[]}` |
+| Readiness through nginx | `curl -i 127.0.0.1:8080/health/ready` | `HTTP 200`, `database` = Healthy, \"SQL Server reachable.\", 437.7 ms |
+| Readiness while the database was missing | `curl -i 127.0.0.1:8080/health/ready` | `HTTP 503`, `database` = Unhealthy, \"SQL Server unreachable.\" (cause found in the DB log: 18456 state 38) |
 | Correlation header | `curl -D` on `/health/live` | `X-Correlation-ID: d328cf20c1c4886cf54e281178dc752d` |
 | Web app through nginx | `curl 127.0.0.1:8080/` | `HTTP 200`, `<title>AdPilot — Campaign and analytics</title>` |
 | SPA deep link | `curl 127.0.0.1:8080/campaigns` | `HTTP 200`, history-mode fallback |
@@ -220,9 +279,7 @@ arrive in later phases.
 | Lock files committed | `git ls-files` | `web/bun.lock`, `src/AdPilot.Api/packages.lock.json` (added in this check) |
 | SPEC fidelity | phrase-coverage script vs the original export | 221 sentences, 0 missing words; only the flattened API-endpoint table and the two diagrams are not literal text |
 
-**Database login used by the API right now: `sa`.** This is a Phase 0 placeholder from
-`ConnectionStrings__Default` in `.env`. It is recorded as a known deviation and replaced by
-`adpilot_app` in Phase 1 (D-011).
+**Database login used by the API: `adpilot_app`.** (Replaced from `sa` in W2.)
 
 ## Five likely interview questions
 

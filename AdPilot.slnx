@@ -1,5 +1,15 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/AdPilot.Api/AdPilot.Api.csproj" />
+    <Project Path="src/AdPilot.Application/AdPilot.Application.csproj" />
+    <Project Path="src/AdPilot.Domain/AdPilot.Domain.csproj" />
+    <Project Path="src/AdPilot.Infrastructure/AdPilot.Infrastructure.csproj" />
+    <Project Path="src/AdPilot.Setup/AdPilot.Setup.csproj" />
+    <Project Path="src/AdPilot.Worker/AdPilot.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AdPilot.UnitTests/AdPilot.UnitTests.csproj" />
+    <Project Path="tests/AdPilot.IntegrationTests/AdPilot.IntegrationTests.csproj" />
+    <Project Path="tests/AdPilot.BddTests/AdPilot.BddTests.csproj" />
   </Folder>
 </Solution>

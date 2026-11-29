@@ -1,0 +1,136 @@
+import type { LoginResponse } from '@/types'
+
+const BASE = '/api/v1'
+
+let accessToken: string | null = null
+let refreshPromise: Promise<LoginResponse | null> | null = null
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly field?: string,
+    readonly traceId?: string,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export function setAccessToken(token: string | null) {
+  accessToken = token
+}
+
+export function getAccessToken(): string | null {
+  return accessToken
+}
+
+interface ProblemDetails {
+  title?: string
+  detail?: string
+  status?: number
+  traceId?: string
+  errors?: Record<string, string[]>
+}
+
+async function toError(response: Response): Promise<ApiError> {
+  let problem: ProblemDetails = {}
+  try {
+    problem = (await response.json()) as ProblemDetails
+  } catch {
+    // A proxy error page is not JSON; keep the status text.
+  }
+  const field = problem.errors ? Object.keys(problem.errors)[0] : undefined
+  return new ApiError(
+    problem.detail ?? problem.title ?? response.statusText ?? 'Request failed',
+    response.status,
+    field,
+    problem.traceId,
+  )
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers)
+  if (init.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+  if (accessToken) {
+    headers.set('Authorization', `Bearer ${accessToken}`)
+  }
+  return fetch(`${BASE}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  })
+}
+
+/** One refresh at a time; every 401 waits on the same rotation. */
+export async function refreshSession(): Promise<LoginResponse | null> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const response = await send('/auth/refresh', { method: 'POST' })
+      if (!response.ok) {
+        accessToken = null
+        return null
+      }
+      const body = (await response.json()) as LoginResponse
+      accessToken = body.accessToken
+      return body
+    })().finally(() => {
+      refreshPromise = null
+    })
+  }
+  return refreshPromise
+}
+
+export async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+  let response: Response
+  try {
+    response = await send(path, init)
+  } catch {
+    throw new ApiError('The API is unreachable. Check that the stack is running.', 0)
+  }
+
+  if (response.status === 401 && retry && !path.startsWith('/auth/')) {
+    const refreshed = await refreshSession()
+    if (refreshed) {
+      return request<T>(path, init, false)
+    }
+  }
+
+  if (!response.ok) {
+    throw await toError(response)
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  return (await response.json()) as T
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>(path),
+  post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
+    request<T>(path, {
+      method: 'POST',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      headers,
+    }),
+  put: <T>(path: string, body: unknown) =>
+    request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
+  patch: <T>(path: string, body: unknown) =>
+    request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
+  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+}
+
+export function query(params: Record<string, string | number | boolean | null | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== null && value !== undefined && value !== '') {
+      search.set(key, String(value))
+    }
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
