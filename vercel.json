@@ -5,7 +5,6 @@
       "root": ".",
       "runtime": "container",
       "entrypoint": "src/AdPilot.Api/Dockerfile",
-      "regions": ["syd1"],
       "bindings": [
         {
           "type": "service",
@@ -17,8 +16,7 @@
     },
     "attribution": {
       "root": "attribution",
-      "framework": "fastapi",
-      "regions": ["syd1"]
+      "framework": "fastapi"
     },
     "web": {
       "root": "web",
