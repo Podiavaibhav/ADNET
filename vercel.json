@@ -2,9 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "api": {
-      "root": "src/AdPilot.Api",
-      "framework": "dotnet",
-      "buildCommand": "dotnet publish -c Release -o out",
+      "root": ".",
+      "runtime": "container",
+      "dockerfile": "src/AdPilot.Api/Dockerfile",
       "bindings": [
         {
           "type": "service",
