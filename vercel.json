@@ -1,0 +1,40 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "api": {
+      "root": "src/AdPilot.Api",
+      "framework": "dotnet",
+      "buildCommand": "dotnet publish -c Release -o out",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "attribution",
+          "format": "url",
+          "env": "AttributionService__BaseUrl"
+        }
+      ]
+    },
+    "attribution": {
+      "root": "attribution",
+      "framework": "fastapi"
+    },
+    "web": {
+      "root": "web",
+      "framework": "vite"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/health/(.*)",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/(.*)",
+      "destination": { "service": "web" }
+    }
+  ]
+}
