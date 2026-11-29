@@ -103,9 +103,11 @@ async function recalculate() {
     error.value =
       caught instanceof ApiError && caught.status === 409
         ? 'A run is already in progress for this advertiser.'
-        : caught instanceof Error
-          ? caught.message
-          : 'Recalculation failed.'
+        : caught instanceof ApiError && caught.status === 503
+          ? 'Attribution service is warming up. Try again in a moment.'
+          : caught instanceof Error
+            ? caught.message
+            : 'Recalculation failed.'
   } finally {
     busy.value = false
   }

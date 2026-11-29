@@ -63,7 +63,10 @@ function isActive(to: string) {
     <div class="flex h-14 items-center justify-between border-b border-line px-5">
       <div class="flex items-center gap-2">
         <div class="flex size-7 items-center justify-center rounded-[6px] bg-brand">
-          <span class="text-xs font-bold text-white">V</span>
+          <svg viewBox="0 0 32 32" fill="none" class="size-5" aria-hidden="true">
+            <path d="M7 22 L12 14 L17 17 L25 8" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M21 8 L25 8 L25 12" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
         </div>
         <div>
           <p class="text-sm font-semibold tracking-tight">Vantage</p>

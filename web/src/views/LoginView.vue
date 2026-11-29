@@ -40,7 +40,15 @@ async function submit() {
     <!-- Left: Brand panel -->
     <div class="hidden w-1/2 flex-col justify-between bg-ink p-12 lg:flex">
       <div>
-        <p class="text-[2rem] font-bold tracking-tight text-white">Vantage</p>
+        <div class="flex items-center gap-3">
+          <div class="flex size-9 items-center justify-center rounded-[8px] bg-white/15">
+            <svg viewBox="0 0 32 32" fill="none" class="size-6" aria-hidden="true">
+              <path d="M7 22 L12 14 L17 17 L25 8" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M21 8 L25 8 L25 12" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <p class="text-[2rem] font-bold tracking-tight text-white">Vantage</p>
+        </div>
         <p class="mt-1 text-sm text-white/50">Campaign intelligence platform</p>
       </div>
 
