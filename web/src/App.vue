@@ -18,7 +18,11 @@ const route = useRoute()
     <div class="flex min-w-0 flex-1 flex-col">
       <AppHeader @open-navigation="ui.openSidebar()" />
       <main class="flex-1 px-4 py-6 lg:px-8 lg:py-8">
-        <RouterView />
+        <RouterView v-slot="{ Component }">
+          <KeepAlive :max="8">
+            <component :is="Component" :key="route.name" />
+          </KeepAlive>
+        </RouterView>
       </main>
       <footer class="border-t border-line px-4 py-4 text-xs text-ink-secondary lg:px-8">
         Synthetic demo data. Not connected to any ad network. Daily totals use UTC.

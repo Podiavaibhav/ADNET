@@ -155,7 +155,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
                 Id = Guid.NewGuid(),
                 TenantId = spec.Id,
                 AdvertiserId = advertiser.Id,
-                From = today.AddDays(-89),
+                From = today.AddDays(-30),
                 To = today,
                 Status = AttributionRunStatus.Succeeded,
                 StartedAt = runStarted,
@@ -343,7 +343,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
         List<AdEvent> clicks, Dictionary<(Guid, DateOnly), (int, int)> stats, List<SpendEntry> spend)
     {
         var campaign = campaignSpec.Campaign;
-        var first = campaign.StartDate > today.AddDays(-89) ? campaign.StartDate : today.AddDays(-89);
+        var first = campaign.StartDate > today.AddDays(-30) ? campaign.StartDate : today.AddDays(-30);
         var last = campaign.EndDate < today ? campaign.EndDate : today;
 
         for (var day = first; day <= last; day = day.AddDays(1))
@@ -398,7 +398,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
         foreach (var campaignSpec in campaigns.Where(c => c.HasDelivery))
         {
             var campaign = campaignSpec.Campaign;
-            var first = campaign.StartDate > today.AddDays(-89) ? campaign.StartDate : today.AddDays(-89);
+            var first = campaign.StartDate > today.AddDays(-30) ? campaign.StartDate : today.AddDays(-30);
             var last = campaign.EndDate < today ? campaign.EndDate : today;
             for (var day = first; day <= last; day = day.AddDays(1))
             {
@@ -440,7 +440,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
         TenantSpec spec, Advertiser advertiser, List<CampaignSpec> campaigns, DateOnly today,
         Random rng, List<AdEvent> clicks, List<AdEvent> conversions)
     {
-        for (var day = today.AddDays(-89); day <= today; day = day.AddDays(1))
+        for (var day = today.AddDays(-30); day <= today; day = day.AddDays(1))
         {
             var dayClicks = clicks.Where(c => DateOnly.FromDateTime(c.OccurredAt) == day).ToList();
             if (dayClicks.Count == 0)
@@ -518,7 +518,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
         return credits;
     }
 
-    // ---------- bulk copy ----------
+    // ---------- chunked insert (RDS Free Tier can't handle SqlBulkCopy) ----------
 
     private async Task BulkCopyAsync(string table, DataTable data, Guid tenantId, CancellationToken ct)
     {
@@ -527,29 +527,65 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
             return;
         }
 
-        await using var connection = new SqlConnection(migratorConnection);
-        await connection.OpenAsync(ct);
+        const int chunkSize = 100;
+        var columns = data.Columns.Cast<DataColumn>().Select(c => c.ColumnName).ToList();
+        var colList = string.Join(", ", columns.Select(c => $"[{c}]"));
 
-        await using (var context = connection.CreateCommand())
+        for (var offset = 0; offset < data.Rows.Count; offset += chunkSize)
         {
-            context.CommandText = """
-                EXEC sys.sp_set_session_context @key = N'TenantId', @value = NULL;
-                EXEC sys.sp_set_session_context @key = N'TenantId', @value = @tenant, @read_only = 1;
-                """;
-            var parameter = context.CreateParameter();
-            parameter.ParameterName = "@tenant";
-            parameter.Value = tenantId;
-            context.Parameters.Add(parameter);
-            await context.ExecuteNonQueryAsync(ct);
+            await using var connection = new SqlConnection(migratorConnection);
+            await connection.OpenAsync(ct);
+
+            await using (var ctx = connection.CreateCommand())
+            {
+                ctx.CommandText = """
+                    EXEC sys.sp_set_session_context @key = N'TenantId', @value = NULL;
+                    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @tenant, @read_only = 1;
+                    """;
+                var p = ctx.CreateParameter();
+                p.ParameterName = "@tenant";
+                p.Value = tenantId;
+                ctx.Parameters.Add(p);
+                await ctx.ExecuteNonQueryAsync(ct);
+            }
+
+            var end = Math.Min(offset + chunkSize, data.Rows.Count);
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"INSERT INTO dbo.[{table}] ({colList}) VALUES");
+
+            for (var i = offset; i < end; i++)
+            {
+                if (i > offset) sb.AppendLine(",");
+                sb.Append('(');
+                for (var c = 0; c < columns.Count; c++)
+                {
+                    if (c > 0) sb.Append(", ");
+                    var val = data.Rows[i][c];
+                    if (val is DBNull || val is null)
+                        sb.Append("NULL");
+                    else if (val is Guid g)
+                        sb.Append($"'{g}'");
+                    else if (val is string s)
+                        sb.Append($"'{s.Replace("'", "''")}'");
+                    else if (val is DateTime dt)
+                        sb.Append($"'{dt:yyyy-MM-ddTHH:mm:ss.fff}'");
+                    else if (val is decimal d)
+                        sb.Append(d.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    else if (val is int n)
+                        sb.Append(n);
+                    else if (val is long l)
+                        sb.Append(l);
+                    else
+                        sb.Append($"'{val}'");
+                }
+                sb.Append(')');
+            }
+
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandTimeout = 120;
+            cmd.CommandText = sb.ToString();
+            await cmd.ExecuteNonQueryAsync(ct);
         }
-
-        using var bulk = new SqlBulkCopy(connection)
-        {
-            DestinationTableName = $"dbo.[{table}]",
-            BatchSize = 5000,
-            BulkCopyTimeout = 180,
-        };
-        await bulk.WriteToServerAsync(data, ct);
     }
 
     private static DataTable EventsTable(List<AdEvent> events)
