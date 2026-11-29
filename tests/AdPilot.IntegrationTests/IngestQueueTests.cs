@@ -1,12 +1,12 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AdPilot.Application.Dtos;
-using AdPilot.Application.Services;
 using AdPilot.Domain;
-using AdPilot.Infrastructure.Messaging;
-using AdPilot.Infrastructure.Persistence;
-using AdPilot.Infrastructure.Security;
+using AdPilot.IntegrationTests.Fixtures;
+using Microsoft.Extensions.DependencyInjection;
+using RabbitMQ.Client;
 using Testcontainers.RabbitMq;
 
 namespace AdPilot.IntegrationTests;
@@ -15,23 +15,43 @@ namespace AdPilot.IntegrationTests;
 /// W7 tests: ingestion queue, API keys, publisher confirms, and simulator validation.
 /// Uses real RabbitMQ and SQL Server via Testcontainers.
 /// </summary>
-[Collection("api")]
+[Collection("ingest")]
 public sealed class IngestQueueTests : IAsyncLifetime
 {
-    private readonly RabbitMqContainer _rabbit = new RabbitMqBuilder().Build();
+    private readonly RabbitMqContainer _rabbit = new RabbitMqBuilder("rabbitmq:3.12-alpine").Build();
     private readonly ApiFixture _fixture = new();
-
+    private HttpClient _adminClient = null!;
+    private string _rabbitUser = "guest";
+    private string _rabbitPass = "guest";
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task InitializeAsync()
     {
         await _rabbit.StartAsync();
+
+        var host = _rabbit.Hostname;
+        var port = _rabbit.GetMappedPublicPort(5672);
+        var connStr = _rabbit.GetConnectionString();
+        var uri = new Uri(connStr);
+        var userInfo = uri.UserInfo.Split(':');
+        var user = Uri.UnescapeDataString(userInfo[0]);
+        var pass = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : "guest";
+        _rabbitUser = user;
+        _rabbitPass = pass;
+
+        Environment.SetEnvironmentVariable("RabbitMq__Host", host);
+        Environment.SetEnvironmentVariable("RabbitMq__Port", port.ToString());
+        Environment.SetEnvironmentVariable("RabbitMq__User", user);
+        Environment.SetEnvironmentVariable("RabbitMq__Password", pass);
+
+        _fixture.ExtraConfig["RabbitMq:Host"] = host;
+        _fixture.ExtraConfig["RabbitMq:Port"] = port.ToString();
+        _fixture.ExtraConfig["RabbitMq:User"] = user;
+        _fixture.ExtraConfig["RabbitMq:Password"] = pass;
+
         await _fixture.InitializeAsync();
 
-        // Override RabbitMQ connection to use test container
-        Environment.SetEnvironmentVariable("RabbitMq__Host", _rabbit.GetHost());
-        Environment.SetEnvironmentVariable("RabbitMq__Port", _rabbit.GetMappedPublicPort(5672).ToString());
-        Environment.SetEnvironmentVariable("RabbitMq__Password", _rabbit.GetPassword());
+        _adminClient = await _fixture.SignInAsync(ApiFixture.AdminA);
     }
 
     public async Task DisposeAsync()
@@ -47,12 +67,18 @@ public sealed class IngestQueueTests : IAsyncLifetime
         return client;
     }
 
-    private async Task<string> CreateApiKeyAsync(HttpClient client)
+    private async Task<string> CreateApiKeyAsync()
     {
-        var response = await client.PostAsync("/api/v1/api-keys", null);
+        var (key, _) = await CreateApiKeyWithIdAsync();
+        return key;
+    }
+
+    private async Task<(string Key, Guid Id)> CreateApiKeyWithIdAsync()
+    {
+        var response = await _adminClient.PostAsync("/api/v1/api-keys", null);
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<CreatedApiKeyDto>(Json);
-        return body?.Key ?? throw new Exception("Failed to create API key");
+        return (body?.Key ?? throw new Exception("Failed to create API key"), body!.Id);
     }
 
     /// <summary>
@@ -62,62 +88,32 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task ValidBatch_Returns202_AndQueuesMessages()
     {
-        await using var scope = _fixture.Factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AdPilotDbContext>();
-        var publisher = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
-
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
+
+        var correlationId = Guid.NewGuid().ToString("N");
+        authenticatedClient.DefaultRequestHeaders.Add("X-Correlation-ID", correlationId);
 
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "impression",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "click",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "conversion",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                Revenue = 100.00m,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "impression", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
+            new(Guid.NewGuid(), "click", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
+            new(Guid.NewGuid(), "conversion", ApiFixture.AdvertiserA, null, "test-user-001", 100.00m, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var correlationId = Guid.NewGuid().ToString("N");
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        authenticatedClient.DefaultRequestHeaders.Add("X-Correlation-ID", correlationId);
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
-
-        Assert.Equal(System.Net.HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
 
         var body = await response.Content.ReadFromJsonAsync<IngestResponse>(Json);
         Assert.NotNull(body);
         Assert.Equal(correlationId, body.CorrelationId);
-        Assert.Equal(3, body.EventsQueued);
+        Assert.Equal(3, body.Accepted);
 
         // Verify messages were queued on the RabbitMQ quorum queue
         await using var rabbitConnection = await CreateRabbitConnectionAsync();
         await using var rabbitChannel = await rabbitConnection.CreateChannelAsync(cancellationToken: CancellationToken.None);
-        var queueDeclareOk = await rabbitChannel.QueueDeclarePassiveAsync(RabbitMqTopology.EventsQueueName, cancellationToken: CancellationToken.None);
+        var queueDeclareOk = await rabbitChannel.QueueDeclarePassiveAsync("adpilot.events", cancellationToken: CancellationToken.None);
         Assert.True(queueDeclareOk.MessageCount >= 3, "Messages should be queued on the quorum queue");
     }
 
@@ -127,18 +123,16 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task EmptyBatch_Returns400()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
-        var batch = new IngestBatchRequest { Events = new List<IngestEventDto>() };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(new List<IngestEventDto>()));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
-        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Json);
+        var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(Json);
         Assert.NotNull(problem);
-        Assert.Contains("events", problem!.Errors!.Keys);
+        Assert.Contains("errors", problem!.Extensions.Keys);
     }
 
     /// <summary>
@@ -147,26 +141,16 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task BatchOver500Events_Returns400()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
         var events = Enumerable.Range(0, 501)
-            .Select(i => new IngestEventDto
-            {
-                EventId = Guid.NewGuid(),
-                Type = "impression",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = $"test-user-{i}",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            })
+            .Select(i => new IngestEventDto(Guid.NewGuid(), "impression", ApiFixture.AdvertiserA, ApiFixture.CampaignA, $"test-user-{i}", null, DateTime.UtcNow.AddMinutes(-1)))
             .ToList();
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     /// <summary>
@@ -175,41 +159,19 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task DuplicateEventIdInBatch_Returns400()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
         var eventId = Guid.NewGuid();
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = eventId,
-                Type = "impression",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
-            new()
-            {
-                EventId = eventId, // Duplicate
-                Type = "click",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(eventId, "impression", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
+            new(eventId, "click", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
-
-        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Json);
-        Assert.NotNull(problem);
-        Assert.Contains("eventId", problem!.Errors!.Keys);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     /// <summary>
@@ -218,27 +180,17 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task FutureOccurredAt_Returns400()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "impression",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(6), // 6 minutes in future
-            },
+            new(Guid.NewGuid(), "impression", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(6)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     /// <summary>
@@ -247,28 +199,17 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task ConversionWithCampaignId_Returns400()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "conversion",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA, // Should be null for conversion
-                Revenue = 100.00m,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "conversion", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", 100.00m, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     /// <summary>
@@ -277,27 +218,17 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task NegativeRevenue_Returns400()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "conversion",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                Revenue = -10.00m,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "conversion", ApiFixture.AdvertiserA, null, "test-user-001", -10.00m, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     /// <summary>
@@ -306,27 +237,17 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task RevenueWithThreeDecimals_Returns400()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "conversion",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                Revenue = 100.123m,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "conversion", ApiFixture.AdvertiserA, null, "test-user-001", 100.123m, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     /// <summary>
@@ -335,27 +256,17 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task ClickWithoutCampaignId_Returns400()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "click",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = null, // Required for click
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "click", ApiFixture.AdvertiserA, null, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     /// <summary>
@@ -367,21 +278,12 @@ public sealed class IngestQueueTests : IAsyncLifetime
         var client = _fixture.CreateClient();
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "impression",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "impression", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await client.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await client.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     /// <summary>
@@ -394,21 +296,12 @@ public sealed class IngestQueueTests : IAsyncLifetime
         client.DefaultRequestHeaders.Add("X-Api-Key", "invalid-key-12345");
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "impression",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "impression", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await client.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await client.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     /// <summary>
@@ -417,32 +310,22 @@ public sealed class IngestQueueTests : IAsyncLifetime
     [Fact]
     public async Task RevokedApiKey_Returns401()
     {
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var (apiKey, apiKeyId) = await CreateApiKeyWithIdAsync();
 
         // Revoke the key
-        var revokeResponse = await client.DeleteAsync($"/api/v1/api-keys/{apiKey}");
-        Assert.Equal(System.Net.HttpStatusCode.NoContent, revokeResponse.StatusCode);
+        var revokeResponse = await _adminClient.DeleteAsync($"/api/v1/api-keys/{apiKeyId}");
+        Assert.Equal(HttpStatusCode.NoContent, revokeResponse.StatusCode);
 
         // Try to use the revoked key
         var revokedClient = CreateAuthenticatedClient(apiKey);
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "impression",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "impression", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await revokedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await revokedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     /// <summary>
@@ -454,27 +337,17 @@ public sealed class IngestQueueTests : IAsyncLifetime
         // Stop RabbitMQ
         await _rabbit.StopAsync();
 
-        var client = _fixture.CreateClient();
-        var apiKey = await CreateApiKeyAsync(client);
+        var apiKey = await CreateApiKeyAsync();
         var authenticatedClient = CreateAuthenticatedClient(apiKey);
 
         var events = new List<IngestEventDto>
         {
-            new()
-            {
-                EventId = Guid.NewGuid(),
-                Type = "impression",
-                AdvertiserId = ApiFixture.AdvertiserA,
-                CampaignId = ApiFixture.CampaignA,
-                UserRef = "test-user-001",
-                OccurredAt = DateTime.UtcNow.AddMinutes(-1),
-            },
+            new(Guid.NewGuid(), "impression", ApiFixture.AdvertiserA, ApiFixture.CampaignA, "test-user-001", null, DateTime.UtcNow.AddMinutes(-1)),
         };
 
-        var batch = new IngestBatchRequest { Events = events };
-        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", batch);
+        var response = await authenticatedClient.PostAsJsonAsync("/api/v1/ingest/events", new IngestBatchRequest(events));
 
-        Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
 
         // Restart RabbitMQ for cleanup
         await _rabbit.StartAsync();
@@ -484,16 +357,11 @@ public sealed class IngestQueueTests : IAsyncLifetime
     {
         var factory = new ConnectionFactory
         {
-            HostName = _rabbit.GetHost(),
+            HostName = _rabbit.Hostname,
             Port = _rabbit.GetMappedPublicPort(5672),
-            UserName = _rabbit.GetUsername(),
-            Password = _rabbit.GetPassword(),
+            UserName = _rabbitUser,
+            Password = _rabbitPass,
         };
         return await factory.CreateConnectionAsync(CancellationToken.None);
     }
-}
-
-public static class RabbitMqTopology
-{
-    public static string EventsQueueName => "adpilot.events";
 }

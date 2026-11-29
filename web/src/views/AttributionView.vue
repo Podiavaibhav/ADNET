@@ -131,7 +131,7 @@ onMounted(async () => {
   <section class="space-y-4">
     <div class="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-3">
       <div v-if="!auth.isViewer">
-        <label for="attribution-advertiser" class="block text-[11px] font-medium text-ink-secondary">
+        <label for="attribution-advertiser" class="block text-micro font-medium text-ink-secondary">
           Advertiser
         </label>
         <select
@@ -148,7 +148,7 @@ onMounted(async () => {
       </div>
 
       <div>
-        <label for="attribution-from" class="block text-[11px] font-medium text-ink-secondary">From (UTC)</label>
+        <label for="attribution-from" class="block text-micro font-medium text-ink-secondary">From (UTC)</label>
         <input
           id="attribution-from"
           v-model="filters.from"
@@ -158,7 +158,7 @@ onMounted(async () => {
         />
       </div>
       <div>
-        <label for="attribution-to" class="block text-[11px] font-medium text-ink-secondary">To (UTC)</label>
+        <label for="attribution-to" class="block text-micro font-medium text-ink-secondary">To (UTC)</label>
         <input
           id="attribution-to"
           v-model="filters.to"
@@ -168,7 +168,7 @@ onMounted(async () => {
         />
       </div>
       <div>
-        <label for="attribution-model" class="block text-[11px] font-medium text-ink-secondary">
+        <label for="attribution-model" class="block text-micro font-medium text-ink-secondary">
           Dashboard model
         </label>
         <select
@@ -186,7 +186,7 @@ onMounted(async () => {
       <button
         type="button"
         :disabled="busy || !filters.advertiserId"
-        class="ml-auto inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50"
+        class="ml-auto inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50"
         @click="recalculate"
       >
         <RefreshCw :size="15" :class="busy ? 'animate-spin' : ''" aria-hidden="true" />
@@ -223,7 +223,7 @@ onMounted(async () => {
       >
         <div class="flex items-center justify-between">
           <h2 class="text-section font-semibold capitalize">{{ model.model.replace('-', ' ') }}</h2>
-          <span v-if="model.model === filters.model" class="text-[11px] font-medium text-brand">Dashboard</span>
+          <span v-if="model.model === filters.model" class="text-micro font-medium text-brand">Dashboard</span>
         </div>
         <p class="mt-2 text-2xl font-semibold tabular">{{ money(model.revenue) }}</p>
         <p class="text-xs text-ink-secondary">{{ count(model.conversions) }} attributed conversions</p>
@@ -248,7 +248,7 @@ onMounted(async () => {
         </div>
         <div class="max-h-80 overflow-y-auto">
           <table class="w-full text-left text-sm">
-            <thead class="bg-page text-[11px] uppercase tracking-wide text-ink-secondary">
+            <thead class="bg-page text-micro uppercase tracking-wide text-ink-secondary">
               <tr>
                 <th class="px-4 py-2 font-medium">Conversion</th>
                 <th class="px-4 py-2 text-right font-medium">Revenue</th>
@@ -265,7 +265,7 @@ onMounted(async () => {
               >
                 <td class="px-4 py-2 text-xs">
                   {{ dateTime(conversion.occurredAt) }}
-                  <span class="block text-[11px] text-ink-secondary">
+                  <span class="block text-micro text-ink-secondary">
                     {{ conversion.campaignName ?? 'No eligible click' }}
                   </span>
                 </td>
@@ -311,13 +311,13 @@ onMounted(async () => {
               This conversion has no eligible click in the previous 30 days, so it is unattributed.
             </li>
           </ol>
-          <p class="mt-4 text-[11px] text-ink-secondary">
+          <p class="mt-4 text-micro text-ink-secondary">
             Eligible clicks: same advertiser and user reference, previous 30 days including the boundary,
             strictly before the conversion. Sorted by time then event id.
           </p>
         </template>
         <p v-else class="mt-2 text-sm text-ink-secondary">Select a conversion to see its journey.</p>
-        <p v-if="unattributed" class="mt-3 text-[11px] text-ink-secondary">
+        <p v-if="unattributed" class="mt-3 text-micro text-ink-secondary">
           Unattributed revenue is not credited to any campaign; it still counts as revenue in the
           dashboard only when a model has credited the conversion.
         </p>

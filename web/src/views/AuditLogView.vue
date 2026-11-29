@@ -42,7 +42,7 @@ onMounted(load)
   <section class="space-y-4">
     <div class="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-3">
       <div>
-        <label for="audit-entity" class="block text-[11px] font-medium text-ink-secondary">Entity</label>
+        <label for="audit-entity" class="block text-micro font-medium text-ink-secondary">Entity</label>
         <select
           id="audit-entity"
           v-model="entity"
@@ -57,7 +57,7 @@ onMounted(load)
         </select>
       </div>
       <div>
-        <label for="audit-action" class="block text-[11px] font-medium text-ink-secondary">Action contains</label>
+        <label for="audit-action" class="block text-micro font-medium text-ink-secondary">Action contains</label>
         <input
           id="audit-action"
           v-model="action"
@@ -66,7 +66,7 @@ onMounted(load)
           @keyup.enter="load"
         />
       </div>
-      <p class="ml-auto text-[11px] text-ink-secondary">
+      <p class="ml-auto text-micro text-ink-secondary">
         Audit rows are append-only for the app login: no edit or delete endpoint exists.
       </p>
     </div>
@@ -81,7 +81,7 @@ onMounted(load)
     <div v-else class="rounded-card border border-line bg-surface">
       <div class="overflow-x-auto">
         <table class="w-full min-w-[820px] text-left text-sm">
-          <thead class="bg-page text-[11px] uppercase tracking-wide text-ink-secondary">
+          <thead class="bg-page text-micro uppercase tracking-wide text-ink-secondary">
             <tr>
               <th class="px-4 py-2 font-medium">When (UTC)</th>
               <th class="px-4 py-2 font-medium">Actor</th>
@@ -97,12 +97,12 @@ onMounted(load)
               <td class="px-4 py-2 text-xs font-medium">{{ row.action }}</td>
               <td class="px-4 py-2 text-xs text-ink-secondary">
                 {{ row.entity }}
-                <span class="block break-all text-[10px]">{{ row.entityId }}</span>
+                <span class="block break-all text-micro">{{ row.entityId }}</span>
               </td>
               <td class="px-4 py-2">
                 <details>
                   <summary class="cursor-pointer text-xs text-brand">View changes</summary>
-                  <pre class="mt-1 max-w-xl overflow-x-auto whitespace-pre-wrap break-all rounded bg-page p-2 text-[10px]">{{ pretty(row.changes) }}</pre>
+                  <pre class="mt-1 max-w-xl overflow-x-auto whitespace-pre-wrap break-all rounded bg-page p-2 text-micro">{{ pretty(row.changes) }}</pre>
                 </details>
               </td>
             </tr>

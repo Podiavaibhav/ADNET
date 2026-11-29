@@ -29,7 +29,7 @@ public sealed class DatabaseProvisioner
         }
 
         await using var master = new SqlConnection(
-            new SqlConnectionStringBuilder(options.BootstrapConnection) { InitialCatalog = "master" }.ConnectionString);
+            new SqlConnectionStringBuilder(options.BootstrapConnection) { InitialCatalog = "master", ConnectTimeout = 300 }.ConnectionString);
         await master.OpenAsync(ct);
 
         await ExecuteAsync(master, $"IF DB_ID(N'{Escape(database)}') IS NULL CREATE DATABASE [{Escape(database)}];", ct);
@@ -49,6 +49,7 @@ public sealed class DatabaseProvisioner
                          new SqlConnectionStringBuilder(options.BootstrapConnection)
                          {
                              InitialCatalog = database,
+                             ConnectTimeout = 300,
                          }.ConnectionString))
         {
             await db.OpenAsync(ct);
@@ -95,6 +96,7 @@ public sealed class DatabaseProvisioner
     {
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
+        command.CommandTimeout = 300;
         await command.ExecuteNonQueryAsync(ct);
     }
 

@@ -1,0 +1,104 @@
+name: Build and Publish
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  TESTCONTAINERS_RYUK_DISABLED: true
+
+jobs:
+  test:
+    name: Full test suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore and build
+        run: |
+          dotnet restore AdPilot.slnx --locked-mode
+          dotnet build AdPilot.slnx -c Release --no-restore
+
+      - name: Backend tests
+        run: dotnet test AdPilot.slnx -c Release --no-build
+
+      - name: Frontend tests
+        working-directory: web
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run test
+          bun run build
+
+      - name: Attribution tests
+        working-directory: attribution
+        run: |
+          pip install -r requirements.txt
+          python -m pytest tests/ -v
+
+  publish:
+    name: Build and push images
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      matrix:
+        include:
+          - image: adpilot-api
+            context: .
+            dockerfile: src/AdPilot.Api/Dockerfile
+          - image: adpilot-worker
+            context: .
+            dockerfile: src/AdPilot.Worker/Dockerfile
+          - image: adpilot-web
+            context: web
+            dockerfile: web/Dockerfile
+          - image: adpilot-attribution
+            context: attribution
+            dockerfile: attribution/Dockerfile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}:latest

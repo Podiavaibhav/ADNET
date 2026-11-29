@@ -118,11 +118,24 @@ public sealed partial class AssistantService(
         var intent = MatchIntent(message);
         if (intent.Tool is null)
         {
-            return new AssistantChatResponse(
-                intent.Answer
+            // Every reply carries a visual: unsupported questions still show the read-only
+            // snapshot so the person sees real numbers while learning what can be asked.
+            IReadOnlyList<AssistantCard> snapshot = [];
+            try
+            {
+                snapshot = (await tools.ExecuteAsync("get_dashboard_summary", new Dictionary<string, object?>(), filters, ct)).Cards;
+            }
+            catch (AppException)
+            {
+                // A bad filter must not hide the explanation.
+            }
+
+            var text = intent.Answer
                 ?? "I can only answer questions about your campaigns, spend, revenue, attribution and budget. "
-                + "I cannot create, edit, delete, spend, retry or recalculate anything.",
-                [], Assumptions(filters), "guided", correlationId, SuggestedQuestions);
+                + "I cannot create, edit, delete, spend, retry or recalculate anything.";
+            return new AssistantChatResponse(
+                snapshot.Count > 0 ? text + " Here is your current snapshot meanwhile." : text,
+                snapshot, Assumptions(filters), "guided", correlationId, SuggestedQuestions);
         }
 
         var result = await tools.ExecuteAsync(intent.Tool, intent.Arguments, filters, ct);

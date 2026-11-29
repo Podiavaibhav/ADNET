@@ -8,7 +8,7 @@ const DEMO_PASSWORD = 'Demo_Passw0rd!2026'
 
 test('login, create campaign and open dashboard', async ({ page }) => {
   await page.goto('/login')
-  await page.fill('#email', 'manager@nova.test')
+  await page.fill('#email', 'manager@alpha.test')
   await page.fill('#password', DEMO_PASSWORD)
   await page.getByRole('button', { name: /sign in/i }).click()
 
@@ -31,5 +31,5 @@ test('login, create campaign and open dashboard', async ({ page }) => {
   await expect(page).toHaveURL(/\/campaigns$/)
 
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Spend and revenue trend' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Spend & Revenue Trend' })).toBeVisible()
 })

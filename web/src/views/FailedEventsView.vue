@@ -54,7 +54,7 @@ onMounted(load)
   <section class="space-y-4">
     <div class="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-3">
       <div>
-        <label for="failed-status" class="block text-[11px] font-medium text-ink-secondary">Status</label>
+        <label for="failed-status" class="block text-micro font-medium text-ink-secondary">Status</label>
         <select
           id="failed-status"
           v-model="status"
@@ -67,7 +67,7 @@ onMounted(load)
           <option value="Resolved">Resolved</option>
         </select>
       </div>
-      <p class="ml-auto max-w-md text-[11px] text-ink-secondary">
+      <p class="ml-auto max-w-md text-micro text-ink-secondary">
         A retry republishes the original payload with the same event id. Deduplication makes it safe:
         a repeat with the same payload is ignored, and the same id with a different payload is kept as
         the first version.
@@ -84,7 +84,7 @@ onMounted(load)
     <div v-else class="rounded-card border border-line bg-surface">
       <div class="overflow-x-auto">
         <table class="w-full min-w-[760px] text-left text-sm">
-          <thead class="bg-page text-[11px] uppercase tracking-wide text-ink-secondary">
+          <thead class="bg-page text-micro uppercase tracking-wide text-ink-secondary">
             <tr>
               <th class="px-4 py-2 font-medium">Event</th>
               <th class="px-4 py-2 font-medium">Reason</th>
@@ -99,8 +99,8 @@ onMounted(load)
               <td class="px-4 py-2 text-xs">
                 <code class="break-all">{{ event.eventId }}</code>
                 <details class="mt-1">
-                  <summary class="cursor-pointer text-[11px] text-brand">Safe details</summary>
-                  <pre class="mt-1 whitespace-pre-wrap break-all text-[10px] text-ink-secondary">{{ event.payload }}</pre>
+                  <summary class="cursor-pointer text-micro text-brand">Safe details</summary>
+                  <pre class="mt-1 whitespace-pre-wrap break-all text-micro text-ink-secondary">{{ event.payload }}</pre>
                 </details>
               </td>
               <td class="px-4 py-2 text-xs text-ink-secondary">{{ event.reason }}</td>

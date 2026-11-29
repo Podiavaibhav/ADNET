@@ -295,7 +295,22 @@ public sealed record AssistantCard(
     string Type,
     string Title,
     string? Subtitle,
-    IReadOnlyList<AssistantCardRow> Rows);
+    IReadOnlyList<AssistantCardRow> Rows,
+    IReadOnlyList<AssistantChart>? Charts = null);
+
+/// <summary>
+/// A server-built chart specification. Kinds: line, bar, hbar, donut, funnel, formula.
+/// Values come straight from the same services as the REST API; the client only draws them.
+/// </summary>
+public sealed record AssistantChart(
+    string Kind,
+    string Title,
+    string? Unit,
+    IReadOnlyList<string> Labels,
+    IReadOnlyList<AssistantSeries> Series,
+    string? Summary = null);
+
+public sealed record AssistantSeries(string Name, IReadOnlyList<decimal> Values);
 
 public sealed record AssistantCardRow(string Label, string Value, string? Detail);
 

@@ -117,14 +117,14 @@ watch(
   <aside
     role="dialog"
     aria-modal="true"
-    aria-label="Ask AdPilot"
+    aria-label="Ask Vantage"
     class="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-line bg-surface shadow-xl sm:w-[400px]"
   >
     <header class="flex items-center gap-2 border-b border-line px-4 py-3">
       <Sparkles :size="18" class="text-brand" aria-hidden="true" />
       <div class="flex-1">
-        <h2 class="text-section font-semibold">Ask AdPilot</h2>
-        <p class="text-[11px] text-ink-secondary">
+        <h2 class="text-section font-semibold">Ask Vantage</h2>
+        <p class="text-micro text-ink-secondary">
           {{ mode === 'model' ? 'Model mode' : 'Guided mode · offline, fixed answers' }}
         </p>
       </div>
@@ -184,13 +184,13 @@ watch(
             class="rounded-card border border-line p-3"
           >
             <p class="text-xs font-semibold">{{ card.title }}</p>
-            <p v-if="card.subtitle" class="text-[11px] text-ink-secondary">{{ card.subtitle }}</p>
+            <p v-if="card.subtitle" class="text-micro text-ink-secondary">{{ card.subtitle }}</p>
             <dl class="mt-2 space-y-1">
               <div v-for="row in card.rows" :key="row.label" class="flex items-baseline justify-between gap-2">
                 <dt class="text-xs text-ink-secondary">{{ row.label }}</dt>
                 <dd class="text-right text-xs font-medium tabular">
                   {{ row.value }}
-                  <span v-if="row.detail" class="block text-[10px] font-normal text-ink-secondary">
+                  <span v-if="row.detail" class="block text-micro font-normal text-ink-secondary">
                     {{ row.detail }}
                   </span>
                 </dd>
@@ -198,7 +198,7 @@ watch(
             </dl>
           </div>
 
-          <details class="text-[11px] text-ink-secondary">
+          <details class="text-micro text-ink-secondary">
             <summary class="cursor-pointer">Assumptions and trace</summary>
             <ul class="mt-1 list-disc pl-4">
               <li v-for="assumption in message.reply.assumptions" :key="assumption">{{ assumption }}</li>
@@ -211,7 +211,7 @@ watch(
               v-for="suggestion in message.reply.suggestions.slice(0, 3)"
               :key="suggestion"
               type="button"
-              class="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-secondary hover:border-brand hover:text-brand"
+              class="rounded-full border border-line px-2 py-0.5 text-micro text-ink-secondary hover:border-brand hover:text-brand"
               @click="send(suggestion)"
             >
               {{ suggestion }}
@@ -236,7 +236,7 @@ watch(
         @keydown.enter.exact.prevent="send()"
       />
       <div class="mt-2 flex items-center justify-between">
-        <span class="text-[11px] text-ink-secondary">{{ draft.length }}/1000</span>
+        <span class="text-micro text-ink-secondary">{{ draft.length }}/1000</span>
         <div class="flex gap-2">
           <button
             v-if="busy"
@@ -249,7 +249,7 @@ watch(
           <button
             type="submit"
             :disabled="busy || draft.trim().length === 0"
-            class="inline-flex items-center gap-1 rounded bg-brand px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-600 disabled:opacity-50"
+            class="inline-flex items-center gap-1 rounded bg-brand px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-50"
           >
             <Send :size="13" aria-hidden="true" />
             Send

@@ -50,31 +50,36 @@ async function load() {
 
 const deliveryOption = computed(() => ({
   grid: { left: 8, right: 8, top: 28, bottom: 8, containLabel: true },
-  tooltip: { trigger: 'axis' },
-  legend: { top: 0, textStyle: { color: '#475569', fontSize: 12 } },
+  tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#e5e7eb', textStyle: { color: '#111', fontSize: 12 } },
+  legend: { top: 0, textStyle: { color: '#6b7280', fontSize: 11 }, itemWidth: 12, itemHeight: 2 },
   xAxis: {
     type: 'category',
     data: (detail.value?.delivery ?? []).map((point) => date(point.date)),
-    axisLabel: { color: '#475569', fontSize: 11 },
-    axisLine: { lineStyle: { color: '#e2e8f0' } },
+    axisLabel: { color: '#9ca3af', fontSize: 10 },
+    axisLine: { lineStyle: { color: '#e5e7eb' } },
+    axisTick: { show: false },
   },
   yAxis: {
     type: 'value',
-    axisLabel: { color: '#475569', fontSize: 11 },
-    splitLine: { lineStyle: { color: '#e2e8f0' } },
+    axisLabel: { color: '#9ca3af', fontSize: 10 },
+    splitLine: { lineStyle: { color: '#e5e7eb', type: 'dashed' } },
+    axisLine: { show: false },
+    axisTick: { show: false },
   },
   series: [
     {
       name: 'Impressions',
       type: 'bar',
       data: (detail.value?.delivery ?? []).map((point) => point.impressions),
-      itemStyle: { color: '#c7d2fe' },
+      itemStyle: { color: '#257de0', borderRadius: [4, 4, 0, 0] },
+      barMaxWidth: 24,
     },
     {
       name: 'Clicks',
       type: 'bar',
       data: (detail.value?.delivery ?? []).map((point) => point.clicks),
-      itemStyle: { color: '#4f46e5' },
+      itemStyle: { color: '#00b894', borderRadius: [4, 4, 0, 0] },
+      barMaxWidth: 24,
     },
   ],
 }))
@@ -227,7 +232,7 @@ const editable = computed(
         <div class="rounded-card border border-line bg-surface p-4 xl:col-span-2">
           <div class="flex items-center justify-between">
             <h3 class="text-section font-semibold">Delivery, last 30 days</h3>
-            <span class="text-[11px] text-ink-secondary">UTC days</span>
+            <span class="text-micro text-ink-secondary">UTC days</span>
           </div>
           <EChart
             :option="deliveryOption"
@@ -248,7 +253,7 @@ const editable = computed(
             />
           </div>
           <p class="mt-2 text-xs text-ink-secondary">Remaining {{ money(campaign.remaining) }}</p>
-          <p class="mt-3 text-[11px] text-ink-secondary">
+          <p class="mt-3 text-micro text-ink-secondary">
             Spend comes only from the ledger. The database check constraint keeps 0 ≤ spent ≤ budget.
           </p>
         </div>
@@ -281,11 +286,11 @@ const editable = computed(
             <button
               type="submit"
               :disabled="spendBusy || campaign.status !== 'Active'"
-              class="w-full rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-50"
+              class="w-full rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50"
             >
               {{ spendBusy ? 'Recording…' : 'Record spend' }}
             </button>
-            <p v-if="spendKey" class="text-[11px] text-ink-secondary">
+            <p v-if="spendKey" class="text-micro text-ink-secondary">
               Retrying with key <code class="break-all">{{ spendKey }}</code>
             </p>
           </form>
@@ -294,11 +299,11 @@ const editable = computed(
         <div class="rounded-card border border-line bg-surface xl:col-span-2">
           <div class="flex items-center justify-between border-b border-line px-4 py-3">
             <h3 class="text-section font-semibold">Spend ledger</h3>
-            <span class="text-[11px] text-ink-secondary">{{ detail.spendEntryCount }} entries</span>
+            <span class="text-micro text-ink-secondary">{{ detail.spendEntryCount }} entries</span>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full min-w-[520px] text-left text-sm">
-              <thead class="bg-page text-[11px] uppercase tracking-wide text-ink-secondary">
+              <thead class="bg-page text-micro uppercase tracking-wide text-ink-secondary">
                 <tr>
                   <th class="px-4 py-2 font-medium">Recorded (UTC)</th>
                   <th class="px-4 py-2 text-right font-medium">Amount</th>
@@ -322,7 +327,7 @@ const editable = computed(
         </div>
       </div>
 
-      <p class="text-[11px] text-ink-secondary">
+      <p class="text-micro text-ink-secondary">
         CTR {{ percent(performance?.metrics.ctr) }} · CPC {{ money(performance?.metrics.cpc, true) }} ·
         CPA {{ money(performance?.metrics.cpa, true) }} · ROI {{ percent(performance?.metrics.roi) }}
       </p>

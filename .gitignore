@@ -4,37 +4,61 @@ obj/
 [Dd]ebug/
 [Rr]elease/
 *.user
-.vs/
 *.suo
+.vs/
 TestResults/
 coverage/
 .dotnet/
 .dotnet-install.log
+*.nupkg
 
-# ---- Node / Vite ----
+# ---- Node / Bun / Vite ----
 node_modules/
 dist/
 .vite/
 *.local
+.turbo/
+.vercel/
 
-# ---- Env & secrets ----
+# ---- Python ----
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# ---- Environment & secrets ----
 .env
 .env.*
 !.env.example
 *.pfx
 *.key
+*.pem
 
-# ---- Fresh-clone verification scratch directory ----
-.fresh-clone/
+# ---- Logs & temp files ----
+*.log
+tmp/
+.freebuff
+EnvironmentSetup.frameworktest
 
-# ---- Chat attachments ----
-.cloud-attachments/
+# ---- OS & editor ----
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+*~
 
 # ---- Tools output ----
 docs/evidence/**/*.trx
 tools/**/out/
 
-# ---- OS / editor ----
-.DS_Store
-.idea/
-*.swp
+# ---- Deploy artifacts ----
+infra/deploy/backups/
+infra/deploy/.previous-tag
+infra/deploy/.previous-tag.old
+
+# ---- Verification scratch ----
+.fresh-clone/
+.cloud-attachments/

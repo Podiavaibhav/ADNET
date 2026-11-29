@@ -1,31 +1,44 @@
 /*
- * Design tokens (spec section 6). Every colour, type size and radius used by a
+ * Neo Swiss design tokens. Every colour, type size and radius used by a
  * component comes from here, so the visual system changes in one place.
  * Tailwind v4 turns each token into a utility: --color-brand -> bg-brand / text-brand.
  */
 @theme {
-  --color-page: #f8fafc;
+  --color-page: #f5f5f7;
   --color-surface: #ffffff;
-  --color-ink: #0f172a;
-  --color-ink-secondary: #475569;
-  --color-line: #e2e8f0;
-  --color-brand: #4f46e5;
-  --color-brand-soft: #eef2ff;
+  --color-ink: #111111;
+  --color-ink-secondary: #6b7280;
+  --color-ink-tertiary: #9ca3af;
+  --color-line: #e5e7eb;
+  --color-line-subtle: #f0f0f2;
+  --color-brand: #0055ff;
+  --color-brand-soft: #eff4ff;
+  --color-brand-hover: #0044cc;
 
-  /* Status always ships with a text label next to it. */
-  --color-ok: #15803d;
+  --color-ok: #008a17;
   --color-warn: #b45309;
-  --color-danger: #b91c1c;
+  --color-danger: #dc2626;
 
-  /* Inter is bundled locally through @fontsource-variable/inter. */
+  /* Chart series — validated categorical palette */
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-series-3: #00b894;
+  --color-series-4: #f2a600;
+  --color-series-5: #ee7fac;
+  --color-series-6: #6a4ce2;
+
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  --text-title: 1.5rem; /* page title 24px */
-  --text-section: 1rem; /* section heading 16px */
-  --text-body: 0.875rem; /* body 14px */
-  --text-figure: 1.75rem; /* key figure 28px */
+  --text-hero: 2.5rem;    /* 40px hero figure */
+  --text-title: 1.375rem; /* 22px page title */
+  --text-section: 0.9375rem; /* 15px section heading */
+  --text-body: 0.8125rem; /* 13px body */
+  --text-figure: 1.625rem; /* 26px key figure */
+  --text-micro: 0.6875rem; /* 11px labels */
 
-  --radius-card: 8px;
+  --radius-card: 10px;
+  --radius-pill: 9999px;
 
-  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.03);
+  --shadow-elevated: 0 4px 12px 0 rgb(0 0 0 / 0.06), 0 1px 3px 0 rgb(0 0 0 / 0.04);
 }

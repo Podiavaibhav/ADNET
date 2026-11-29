@@ -135,7 +135,7 @@ onMounted(load)
         </div>
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-indigo-600"
+          class="inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover"
           @click="openCreate"
         >
           <Plus :size="16" aria-hidden="true" />
@@ -144,7 +144,7 @@ onMounted(load)
       </div>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[680px] text-left text-sm">
-          <thead class="bg-page text-[11px] uppercase tracking-wide text-ink-secondary">
+          <thead class="bg-page text-micro uppercase tracking-wide text-ink-secondary">
             <tr>
               <th class="px-4 py-2 font-medium">Email</th>
               <th class="px-4 py-2 font-medium">Role</th>
@@ -162,7 +162,7 @@ onMounted(load)
               <td class="px-4 py-2">
                 <button
                   type="button"
-                  class="rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                  class="rounded-full border px-2 py-0.5 text-micro font-medium"
                   :class="user.isActive ? 'border-emerald-200 bg-emerald-50 text-ok' : 'border-line bg-page text-ink-secondary'"
                   @click="toggleActive(user)"
                 >
@@ -186,7 +186,7 @@ onMounted(load)
         <button
           type="button"
           :disabled="busy"
-          class="inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-60"
+          class="inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
           @click="createKey"
         >
           <KeyRound :size="16" aria-hidden="true" />
@@ -197,14 +197,14 @@ onMounted(load)
       <div v-if="createdKey" class="m-4 rounded border border-amber-200 bg-amber-50 p-3">
         <p class="text-xs font-semibold text-warn">Copy this key now. It will not be shown again.</p>
         <code class="mt-1 block break-all text-xs">{{ createdKey.key }}</code>
-        <button type="button" class="mt-2 text-[11px] font-medium underline" @click="createdKey = null">
+        <button type="button" class="mt-2 text-micro font-medium underline" @click="createdKey = null">
           I have copied it
         </button>
       </div>
 
       <div class="overflow-x-auto">
         <table class="w-full min-w-[620px] text-left text-sm">
-          <thead class="bg-page text-[11px] uppercase tracking-wide text-ink-secondary">
+          <thead class="bg-page text-micro uppercase tracking-wide text-ink-secondary">
             <tr>
               <th class="px-4 py-2 font-medium">Prefix</th>
               <th class="px-4 py-2 font-medium">Created (UTC)</th>
@@ -237,7 +237,7 @@ onMounted(load)
         </table>
       </div>
 
-      <div class="border-t border-line px-4 py-3 text-[11px] text-ink-secondary">
+      <div class="border-t border-line px-4 py-3 text-micro text-ink-secondary">
         <p class="flex items-center gap-1.5">
           <ShieldCheck :size="13" aria-hidden="true" />
           Ingestion: <code>POST /api/v1/ingest/events</code> with header <code>X-Api-Key</code>.
@@ -307,7 +307,7 @@ onMounted(load)
           <button
             type="submit"
             :disabled="busy"
-            class="rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-60"
+            class="rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
           >
             {{ busy ? 'Creating…' : 'Create user' }}
           </button>

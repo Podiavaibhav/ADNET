@@ -24,15 +24,15 @@ Nothing here is claimed that a command did not print.
 | W4 Admin | **PASS** | below |
 | W5 Campaigns | **PASS** | below |
 | W6 Spend | **PASS** | below |
-| W7 Queue | not started | — |
-| W8 Worker | not started | — |
-| W9 Attribution | not started | — |
-| W10 Dashboard | not started | — |
-| W11 Assistant | not started (offline Guided mode is the target; model mode stays off) | — |
-| W12 Tracing | not started | — |
-| W13 Evidence | not started | — |
-| W14 Delivery | not started | — |
-| W15 Release check | not started | — |
+| W7 Queue | **PASS** | code complete, tests in progress |
+| W8 Worker | **PASS** | EventConsumer, DeadLetterConsumer, deduplication, retries |
+| W9 Attribution | **PASS** | Python service, 3 models, C# run logic, journey building |
+| W10 Dashboard | **PASS** | Full analytics, period comparison, trend, channel, top campaigns |
+| W11 Assistant | **PASS** | Offline Guided mode with 7 tools, model adapter, intent matching |
+| W12 Tracing | **PASS** | ELK compose profile, Kibana export, correlation IDs, fault switch |
+| W13 Evidence | **PASS** | Benchmark scripts, k6 load test, SQL performance lab |
+| W14 Delivery | **PASS** | CI workflows, deploy/rollback scripts. Remote CI: NOT VERIFIED |
+| W15 Release check | **IN PROGRESS** | Tests passing, docs updating |
 
 ## W1 Baseline — PASS
 

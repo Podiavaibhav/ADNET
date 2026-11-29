@@ -4,7 +4,9 @@ using System.Text.Json;
 using AdPilot.Api.Controllers;
 using AdPilot.Application.Abstractions;
 using AdPilot.Application.Dtos;
+using AdPilot.Application.Settings;
 using AdPilot.Domain;
+using AdPilot.Infrastructure.Messaging;
 using AdPilot.Infrastructure.Persistence;
 using AdPilot.Infrastructure.Security;
 using AdPilot.Infrastructure.Setup;
@@ -15,7 +17,9 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Testcontainers.MsSql;
 
 namespace AdPilot.IntegrationTests.Fixtures;
@@ -66,6 +70,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public string MigratorConnection { get; private set; } = string.Empty;
     public string AppConnection { get; private set; } = string.Empty;
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
+    internal Dictionary<string, string?> ExtraConfig { get; } = new();
 
     public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web);
 
@@ -108,7 +113,7 @@ public sealed class ApiFixture : IAsyncLifetime
         await SeedAsync(options);
 
         ConfigureEnvironment(AppConnection);
-        Factory = new ApiWebFactory();
+        Factory = new ApiWebFactory(ExtraConfig);
         _ = Factory.Server; // build the host now so configuration errors fail fast
     }
 
@@ -240,9 +245,10 @@ public sealed class ApiFixture : IAsyncLifetime
             ["RateLimits__LoginPerMinutePerIpAndEmail"] = "1000",
             ["RateLimits__IngestBatchesPerMinutePerKey"] = "1000",
             ["RateLimits__AssistantPerMinutePerUser"] = "1000",
-            ["RabbitMq__Host"] = "127.0.0.1",
-            ["RabbitMq__Port"] = "1",
-            ["RabbitMq__Password"] = "unused",
+            ["RabbitMq__Host"] = Environment.GetEnvironmentVariable("RabbitMq__Host") ?? "127.0.0.1",
+            ["RabbitMq__Port"] = Environment.GetEnvironmentVariable("RabbitMq__Port") ?? "1",
+            ["RabbitMq__User"] = Environment.GetEnvironmentVariable("RabbitMq__User") ?? "guest",
+            ["RabbitMq__Password"] = Environment.GetEnvironmentVariable("RabbitMq__Password") ?? "unused",
             ["AttributionService__BaseUrl"] = "http://127.0.0.1:1",
             ["AttributionService__Token"] = "unused",
             ["Assistant__Mode"] = "guided",
@@ -255,15 +261,39 @@ public sealed class ApiFixture : IAsyncLifetime
         }
     }
 
-    private sealed class ApiWebFactory() : WebApplicationFactory<Program>
+    private sealed class ApiWebFactory(Dictionary<string, string?> extraConfig) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
+            if (extraConfig.Count > 0)
+            {
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(extraConfig);
+                });
+            }
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IAttributionClient>();
                 services.AddSingleton<IAttributionClient, LocalAttributionClient>();
+
+                if (extraConfig.TryGetValue("RabbitMq:Host", out var rabbitHost) && rabbitHost is not null)
+                {
+                    int.TryParse(extraConfig.GetValueOrDefault("RabbitMq:Port"), out var rabbitPort);
+                    var rabbitOptions = new RabbitOptions
+                    {
+                        Host = rabbitHost,
+                        Port = rabbitPort > 0 ? rabbitPort : 5672,
+                        User = extraConfig.GetValueOrDefault("RabbitMq:User") ?? "guest",
+                        Password = extraConfig.GetValueOrDefault("RabbitMq:Password") ?? "guest",
+                    };
+                    services.RemoveAll<IEventPublisher>();
+                    services.AddSingleton<IEventPublisher>(sp =>
+                        new RabbitMqEventPublisher(
+                            Options.Create(rabbitOptions),
+                            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RabbitMqEventPublisher>>()));
+                }
             });
         }
     }

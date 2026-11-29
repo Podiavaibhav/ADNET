@@ -90,7 +90,7 @@ onMounted(load)
       <button
         v-if="auth.isAdmin"
         type="button"
-        class="ml-auto inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-indigo-600"
+        class="ml-auto inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover"
         @click="startCreate"
       >
         <Plus :size="16" aria-hidden="true" />
@@ -104,7 +104,7 @@ onMounted(load)
     <div v-else class="rounded-card border border-line bg-surface">
       <div class="overflow-x-auto">
         <table class="w-full min-w-[640px] text-left text-sm">
-          <thead class="bg-page text-[11px] uppercase tracking-wide text-ink-secondary">
+          <thead class="bg-page text-micro uppercase tracking-wide text-ink-secondary">
             <tr>
               <th class="px-4 py-2 font-medium">Advertiser</th>
               <th class="px-4 py-2 font-medium">Status</th>
@@ -170,7 +170,7 @@ onMounted(load)
           <button
             type="submit"
             :disabled="busy"
-            class="rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-60"
+            class="rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-60"
           >
             {{ busy ? 'Saving…' : 'Save' }}
           </button>

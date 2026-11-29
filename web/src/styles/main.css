@@ -13,16 +13,37 @@
     color: var(--color-ink);
     font-size: var(--text-body);
     line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Visible focus for keyboard users on every interactive element. */
   :focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
 
-  /* Digits line up in tables and metric cards. */
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Neo Swiss: crisp transitions on interactive elements */
+  button, a, select, input {
+    transition: all 0.15s ease;
+  }
+
+  /* Smooth scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-tertiary);
   }
 }
