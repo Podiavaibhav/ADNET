@@ -194,7 +194,7 @@ dotnet test tests/AdPilot.BddTests/AdPilot.BddTests.csproj -c Release
 | --- | --- | --- |
 | dotnet build | `dotnet build AdPilot.slnx -c Release` | **BUILD SUCCEEDED** |
 | dotnet test | `dotnet test AdPilot.slnx -c Release --no-build` | **96 passed** (67 unit + 23 integration + 6 BDD) |
-| Spend 5x repeat | Background: `for i in 1..5; dotnet test --filter SpendTests` | **Running** (PID 95626) |
+| Spend 5x repeat | `for i in 1..5; dotnet test --filter SpendTests` | **5/5 passed** (4 tests each, 0 failed, 5-6s each) |
 | pytest | `cd attribution && python3 -m pytest tests/` | **13 passed** (including X-Correlation-ID echo) |
 | bun typecheck | `cd web && bun run typecheck` | **PASS** |
 | bun test | `cd web && bun run test` | **18 passed** |
