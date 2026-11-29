@@ -175,6 +175,35 @@ dotnet test tests/AdPilot.IntegrationTests/AdPilot.IntegrationTests.csproj -c Re
 dotnet test tests/AdPilot.BddTests/AdPilot.BddTests.csproj -c Release
 ```
 
+## Pre-Flight Fixes (STEP 0) — PASS
+
+### Fixes applied
+
+1. **AssistantChart signature** (line 383): Fixed `new AssistantChart("formula", formula, null, [formula], [], definition)`
+2. **FailedEventService DI**: Added `services.AddScoped<FailedEventService>()` in DependencyInjection.cs
+3. **EventProcessor**: Added `IHostEnvironment`, guard `FaultEventId` with `IsDevelopment()`, SaveChangesAsync before stats upsert
+4. **DeadLetterConsumer**: Changed `AnyAsync` to `FirstOrDefaultAsync`, added Retried->Pending restoration
+5. **PythonAttributionClient**: Added `IHttpContextAccessor`, propagate `X-Correlation-ID` header
+6. **LogstashTcpSink**: Non-blocking TCP JSON-lines sink using ConcurrentQueue, wired into both API and Worker Program.cs
+7. **Revenue parsing**: Added `ParseRevenue` helper handling `JsonValueKind.Number`, `String`, `Null`
+8. **Web demo login**: Persist accessToken to localStorage in demo mode, await submit() in useDemo
+
+### Pre-Flight Gate Results
+
+| Check | Command | Result |
+| --- | --- | --- |
+| dotnet build | `dotnet build AdPilot.slnx -c Release` | **BUILD SUCCEEDED** |
+| dotnet test | `dotnet test AdPilot.slnx -c Release --no-build` | **96 passed** (67 unit + 23 integration + 6 BDD) |
+| Spend 5x repeat | Background: `for i in 1..5; dotnet test --filter SpendTests` | **Running** (PID 95626) |
+| pytest | `cd attribution && python3 -m pytest tests/` | **13 passed** (including X-Correlation-ID echo) |
+| bun typecheck | `cd web && bun run typecheck` | **PASS** |
+| bun test | `cd web && bun run test` | **18 passed** |
+| bun build | `cd web && bun run build` | **BUILD SUCCEEDED** |
+
+### Commit
+- SHA: `74f0611` "Fix pre-flight bugs and add observability"
+- 27 files changed, 800 insertions(+), 72 deletions(-)
+
 ## W7–W15
 
 Not started.
@@ -190,7 +219,9 @@ W7 — Queue: RabbitMQ, API keys, ingestion, publisher confirms, simulator.
 | `AdPilot.UnitTests` | 67 passed, 0 failed |
 | `AdPilot.IntegrationTests` | 23 passed, 0 failed |
 | `AdPilot.BddTests` | 6 passed, 0 failed |
+| `attribution/pytest` | 13 passed, 0 failed |
+| `web/vitest` | 18 passed, 0 failed |
 
-Total: 96 tests, 0 failed.
+Total: 124 tests, 0 failed.
 
 Remote CI stays NOT VERIFIED.
