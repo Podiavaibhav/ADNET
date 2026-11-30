@@ -3,7 +3,7 @@ import { ArrowRight, BarChart3, TrendingUp, Zap } from 'lucide-vue-next'
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { ApiError } from '@/lib/api'
+import { ApiError, prefetchDashboard } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -20,6 +20,7 @@ async function submit() {
   busy.value = true
   try {
     await auth.login(email.value.trim(), password.value)
+    prefetchDashboard()
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await router.replace(redirect)
   } catch (caught) {

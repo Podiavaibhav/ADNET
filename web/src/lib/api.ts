@@ -179,6 +179,13 @@ export const api = {
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 }
 
+export function prefetchDashboard(): void {
+  const today = new Date().toISOString().slice(0, 10)
+  const from = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10)
+  cachedGet('/advertisers').catch(() => {})
+  cachedGet(`/dashboard?from=${from}&to=${today}&model=last-touch`).catch(() => {})
+}
+
 export function query(params: Record<string, string | number | boolean | null | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
