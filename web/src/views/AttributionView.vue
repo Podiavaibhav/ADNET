@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { RefreshCw } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref } from 'vue'
 
 import EmptyState from '@/components/ui/EmptyState.vue'
 import InlineError from '@/components/InlineError.vue'
-import { ApiError, api, query } from '@/lib/api'
+import { api, query } from '@/lib/api'
 import { count, date, dateTime, daysAgoUtc, money, percent, todayUtc } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import type {
   Advertiser,
   AttributionResult,
-  AttributionRun,
   ConversionListItem,
   Journey,
 } from '@/types'
@@ -23,9 +21,7 @@ const conversions = ref<ConversionListItem[]>([])
 const journey = ref<Journey | null>(null)
 const selectedConversion = ref('')
 const loading = ref(true)
-const busy = ref(false)
 const error = ref('')
-const notice = ref('')
 
 const filters = reactive({
   advertiserId: '',
@@ -84,34 +80,6 @@ async function loadJourney() {
   }
 }
 
-async function recalculate() {
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  try {
-    const run = await api.post<AttributionRun>('/attribution/runs', {
-      advertiserId: filters.advertiserId,
-      from: filters.from,
-      to: filters.to,
-    })
-    notice.value =
-      run.status === 'Succeeded'
-        ? `Recalculated ${run.conversionCount} conversions across all three models.`
-        : `Run finished with status ${run.status}.`
-    await load()
-  } catch (caught) {
-    error.value =
-      caught instanceof ApiError && caught.status === 409
-        ? 'A run is already in progress for this advertiser.'
-        : caught instanceof ApiError && caught.status === 503
-          ? 'Attribution service is warming up. Try again in a moment.'
-          : caught instanceof Error
-            ? caught.message
-            : 'Recalculation failed.'
-  } finally {
-    busy.value = false
-  }
-}
 
 const unattributed = computed(() => {
   const model = results.value?.models.find((row) => row.model === filters.model)
@@ -185,21 +153,9 @@ onMounted(async () => {
         </select>
       </div>
 
-      <button
-        type="button"
-        :disabled="busy || !filters.advertiserId"
-        class="ml-auto inline-flex items-center gap-1.5 rounded bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50"
-        @click="recalculate"
-      >
-        <RefreshCw :size="15" :class="busy ? 'animate-spin' : ''" aria-hidden="true" />
-        {{ busy ? 'Recalculating…' : 'Recalculate' }}
-      </button>
     </div>
 
     <InlineError v-if="error" :message="error" @retry="load" />
-    <p v-if="notice" role="status" class="rounded-card border border-emerald-200 bg-emerald-50 p-3 text-sm text-ok">
-      {{ notice }}
-    </p>
 
     <div
       v-if="results"
