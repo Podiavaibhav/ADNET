@@ -116,8 +116,56 @@ export async function request<T>(path: string, init: RequestInit = {}, retry = t
   return (await response.json()) as T
 }
 
+const CACHE_PREFIX = 'vantage_cache_'
+const CACHE_TTL = 1000 * 60 * 30 // 30 minutes
+
+function cacheKey(path: string): string {
+  return `${CACHE_PREFIX}${path}`
+}
+
+function readCache<T>(path: string): T | null {
+  try {
+    const raw = localStorage.getItem(cacheKey(path))
+    if (!raw) return null
+    const { data, ts } = JSON.parse(raw)
+    if (Date.now() - ts > CACHE_TTL) {
+      localStorage.removeItem(cacheKey(path))
+      return null
+    }
+    return data as T
+  } catch {
+    return null
+  }
+}
+
+function writeCache<T>(path: string, data: T): void {
+  try {
+    localStorage.setItem(cacheKey(path), JSON.stringify({ data, ts: Date.now() }))
+  } catch {
+    // quota exceeded — clear old cache entries
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k?.startsWith(CACHE_PREFIX)) localStorage.removeItem(k)
+    }
+  }
+}
+
+export function clearApiCache(): void {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i)
+    if (k?.startsWith(CACHE_PREFIX)) localStorage.removeItem(k)
+  }
+}
+
+async function cachedGet<T>(path: string): Promise<T> {
+  const fresh = await request<T>(path)
+  writeCache(path, fresh)
+  return fresh
+}
+
 export const api = {
-  get: <T>(path: string) => request<T>(path),
+  get: <T>(path: string) => cachedGet<T>(path),
+  getCached: <T>(path: string): T | null => readCache<T>(path),
   post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
     request<T>(path, {
       method: 'POST',

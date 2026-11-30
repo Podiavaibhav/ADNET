@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { api, refreshSession, setAccessToken } from '@/lib/api'
+import { api, clearApiCache, refreshSession, setAccessToken } from '@/lib/api'
 import type { LoginResponse, Role, UserSummary } from '@/types'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -21,6 +21,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clear() {
     setAccessToken(null)
+    clearApiCache()
     user.value = null
   }
 

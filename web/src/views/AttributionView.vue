@@ -87,11 +87,17 @@ const unattributed = computed(() => {
 })
 
 onMounted(async () => {
+  const cachedAds = api.getCached<Advertiser[]>('/advertisers')
+  if (cachedAds) {
+    advertisers.value = cachedAds
+    filters.advertiserId = auth.user?.advertiserId ?? cachedAds[0]?.id ?? ''
+  }
+
   try {
     advertisers.value = await api.get<Advertiser[]>('/advertisers')
     filters.advertiserId = auth.user?.advertiserId ?? advertisers.value[0]?.id ?? ''
   } catch {
-    advertisers.value = []
+    if (!cachedAds) advertisers.value = []
   }
   await load()
 })

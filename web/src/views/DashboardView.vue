@@ -322,11 +322,24 @@ const summary = computed(() => {
 
 onMounted(async () => {
   syncFromQuery()
-  try {
-    advertisers.value = await api.get<Advertiser[]>('/advertisers')
-  } catch {
-    advertisers.value = []
+
+  const cachedAds = api.getCached<Advertiser[]>('/advertisers')
+  if (cachedAds) advertisers.value = cachedAds
+
+  const dashPath = `/dashboard${query({
+    from: filters.from,
+    to: filters.to,
+    advertiserId: filters.advertiserId || undefined,
+    channel: filters.channel || undefined,
+    model: filters.model,
+  })}`
+  const cachedDash = api.getCached<Dashboard>(dashPath)
+  if (cachedDash) {
+    data.value = cachedDash
+    loading.value = false
   }
+
+  api.get<Advertiser[]>('/advertisers').then(a => advertisers.value = a).catch(() => {})
   await load()
 })
 

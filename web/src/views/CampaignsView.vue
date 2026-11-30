@@ -109,11 +109,11 @@ function budgetBarColor(pct: number) {
 
 onMounted(async () => {
   syncFromQuery()
-  try {
-    advertisers.value = await api.get<Advertiser[]>('/advertisers')
-  } catch {
-    advertisers.value = []
-  }
+
+  const cachedAds = api.getCached<Advertiser[]>('/advertisers')
+  if (cachedAds) advertisers.value = cachedAds
+
+  api.get<Advertiser[]>('/advertisers').then(a => advertisers.value = a).catch(() => {})
   await load()
 })
 
