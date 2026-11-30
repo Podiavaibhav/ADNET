@@ -1,12 +1,27 @@
 <script setup lang="ts">
 import { ArrowRight, BarChart3, TrendingUp, Zap } from 'lucide-vue-next'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import gsap from 'gsap'
+import { TextPlugin } from 'gsap/TextPlugin'
 
 import { ApiError, prefetchDashboard } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 
+gsap.registerPlugin(TextPlugin)
+
 const auth = useAuthStore()
+const taglineRef = ref<HTMLElement>()
+const subtitleRef = ref<HTMLElement>()
+
+onMounted(() => {
+  const tl = gsap.timeline()
+  tl.from('.brand-logo', { opacity: 0, y: -20, duration: 0.5, ease: 'power2.out' })
+  tl.to(taglineRef.value!, { duration: 1.4, text: 'See further.', ease: 'none' }, 0.3)
+  tl.to(subtitleRef.value!, { duration: 1.2, text: 'Spend smarter.', ease: 'none' }, 1.0)
+  tl.from('.feature-card', { opacity: 0, y: 30, stagger: 0.15, duration: 0.5, ease: 'power2.out' }, 1.8)
+  tl.from('.login-panel', { opacity: 0, x: 30, duration: 0.6, ease: 'power2.out' }, 0.2)
+})
 const router = useRouter()
 const route = useRoute()
 
@@ -41,7 +56,7 @@ async function submit() {
     <!-- Left: Brand panel -->
     <div class="hidden w-1/2 flex-col justify-between bg-ink p-12 lg:flex">
       <div>
-        <div class="flex items-center gap-3">
+        <div class="brand-logo flex items-center gap-3">
           <div class="flex size-9 items-center justify-center rounded-[8px] bg-white/15">
             <svg viewBox="0 0 32 32" fill="none" class="size-6" aria-hidden="true">
               <path d="M7 22 L12 14 L17 17 L25 8" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -55,10 +70,11 @@ async function submit() {
 
       <div class="space-y-10">
         <h2 class="max-w-md text-[2.75rem] font-semibold leading-[1.1] tracking-tight text-white">
-          See further.<br />Spend smarter.
+          <span ref="taglineRef" class="block">&nbsp;</span>
+          <span ref="subtitleRef" class="block">&nbsp;</span>
         </h2>
         <div class="grid grid-cols-3 gap-6">
-          <div class="space-y-3">
+          <div class="feature-card space-y-3">
             <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
               <BarChart3 :size="20" class="text-white/80" />
             </div>
@@ -66,7 +82,7 @@ async function submit() {
               Real-time dashboards across every campaign and channel.
             </p>
           </div>
-          <div class="space-y-3">
+          <div class="feature-card space-y-3">
             <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
               <TrendingUp :size="20" class="text-white/80" />
             </div>
@@ -74,7 +90,7 @@ async function submit() {
               Multi-touch attribution models for precise ROI measurement.
             </p>
           </div>
-          <div class="space-y-3">
+          <div class="feature-card space-y-3">
             <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
               <Zap :size="20" class="text-white/80" />
             </div>
@@ -91,7 +107,7 @@ async function submit() {
     </div>
 
     <!-- Right: Sign-in form -->
-    <div class="flex flex-1 flex-col justify-center bg-surface px-6 py-10 lg:px-16">
+    <div class="login-panel flex flex-1 flex-col justify-center bg-surface px-6 py-10 lg:px-16">
       <div class="mx-auto w-full max-w-sm">
         <p class="text-xl font-bold tracking-tight lg:hidden">Vantage</p>
         <h1 class="mt-6 text-title font-semibold tracking-tight lg:mt-0">Sign in to your account</h1>
