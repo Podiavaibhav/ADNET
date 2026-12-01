@@ -50,7 +50,7 @@ import ScannerBg from '@/components/ScannerBg.vue'
           </KeepAlive>
         </RouterView>
       </main>
-      <footer class="px-4 py-4 text-xs text-ink-secondary lg:px-8">
+      <footer class="hidden px-4 py-4 text-xs text-ink-secondary lg:block lg:px-8">
         Synthetic demo data. Not connected to any ad network. Daily totals use UTC.
       </footer>
     </div>

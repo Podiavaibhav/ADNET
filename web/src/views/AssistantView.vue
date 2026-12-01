@@ -212,7 +212,7 @@ watch(
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
+  <div class="flex min-h-[calc(100dvh-8rem)] flex-col lg:min-h-0 lg:h-full">
     <!-- Header -->
     <div class="flex items-center gap-3 pb-4">
       <Sparkles :size="22" class="text-brand" />

@@ -75,15 +75,16 @@ async function submit() {
     <div class="relative z-10 grid min-h-screen w-full grid-cols-1 lg:grid-cols-2">
 
       <!-- LEFT COLUMN: Branding & features -->
-      <div class="flex flex-col justify-between p-12 lg:p-16">
+      <div class="flex flex-col justify-between p-8 pb-4 lg:p-16">
         <div class="brand-logo"></div>
 
         <div class="-mt-8 space-y-10">
-          <h2 class="max-w-lg text-[4.5rem] font-extrabold leading-[1] tracking-[-0.03em] text-white" style="font-family: 'Space Grotesk Variable', sans-serif;">
+          <p class="text-4xl font-extrabold uppercase tracking-widest text-white lg:hidden">Vantage</p>
+          <h2 class="max-w-lg text-[2.5rem] font-extrabold leading-[1] tracking-[-0.03em] text-white lg:text-[4.5rem]" style="font-family: 'Space Grotesk Variable', sans-serif;">
             <span ref="taglineRef" class="block">&nbsp;</span>
             <span ref="subtitleRef" class="block">&nbsp;</span>
           </h2>
-          <div class="grid grid-cols-3 gap-6">
+          <div class="hidden grid-cols-3 gap-6 lg:grid">
             <div class="feature-card space-y-3">
               <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
                 <BarChart3 :size="20" class="text-white/80" />
@@ -111,17 +112,14 @@ async function submit() {
           </div>
         </div>
 
-        <p class="text-zinc-500 text-xs">
+        <p class="hidden text-xs text-zinc-500 lg:block">
           Multi-tenant ad platform · Synthetic demo data
         </p>
       </div>
 
       <!-- RIGHT COLUMN: Centered Login Form -->
-      <div class="login-panel flex items-center justify-center p-8 lg:p-16">
+      <div class="login-panel flex items-center justify-center p-8 -mt-12 lg:mt-0 lg:p-16">
         <div class="w-full max-w-md space-y-6">
-          <p class="text-xl font-bold tracking-tight text-white lg:hidden">
-            Vantage
-          </p>
           <h1 class="login-title text-2xl font-semibold tracking-tight text-white">
             Sign in to your account
           </h1>

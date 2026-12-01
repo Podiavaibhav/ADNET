@@ -527,20 +527,28 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
             return;
         }
 
-        const int chunkSize = 100;
+        // 500 rows per statement: few round trips over the link to RDS while
+        // staying well inside SQL Server's 1000-row VALUES limit.
+        const int chunkSize = 500;
         var columns = data.Columns.Cast<DataColumn>().Select(c => c.ColumnName).ToList();
         var colList = string.Join(", ", columns.Select(c => $"[{c}]"));
 
+        // One connection for every chunk: opening a fresh connection per 100 rows
+        // meant ~1000 round trips to a remote (RDS) database and multi-minute seeds.
+        await using var connection = new SqlConnection(migratorConnection);
+        await connection.OpenAsync(ct);
+
         for (var offset = 0; offset < data.Rows.Count; offset += chunkSize)
         {
-            await using var connection = new SqlConnection(migratorConnection);
-            await connection.OpenAsync(ct);
-
             await using (var ctx = connection.CreateCommand())
             {
                 ctx.CommandText = """
+                    -- Deliberately not @read_only = 1: SQL Server then refuses to
+                    -- change the key for the life of that physical connection, and the
+                    -- pooled connection fails the next request (and the EF interceptor)
+                    -- with "key 'TenantId' has been set as read_only".
                     EXEC sys.sp_set_session_context @key = N'TenantId', @value = NULL;
-                    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @tenant, @read_only = 1;
+                    EXEC sys.sp_set_session_context @key = N'TenantId', @value = @tenant;
                     """;
                 var p = ctx.CreateParameter();
                 p.ParameterName = "@tenant";

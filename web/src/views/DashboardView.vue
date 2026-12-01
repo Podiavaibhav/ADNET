@@ -637,17 +637,6 @@ watch(
         </div>
         <div class="rounded-card border border-line bg-surface p-4 shadow-card" v-gsap-hover>
           <MetricCard
-            label="Revenue"
-            :value="money(totals?.revenue)"
-            :change="changes.revenue"
-            :icon="BadgeIndianRupee"
-            detail="Attributed publisher revenue"
-            accent="#FBBF24"
-            :sparkData="revenueSparkData"
-          />
-        </div>
-        <div class="rounded-card border border-line bg-surface p-4 shadow-card" v-gsap-hover>
-          <MetricCard
             label="ROAS"
             :value="ratio(totals?.roas)"
             :change="changes.roas"
@@ -655,6 +644,17 @@ watch(
             detail="Revenue ÷ spend"
             accent="#2DD4BF"
             :sparkData="roasSparkData"
+          />
+        </div>
+        <div class="col-span-2 rounded-card border border-line bg-surface p-4 shadow-card lg:col-span-1" v-gsap-hover>
+          <MetricCard
+            label="Revenue"
+            :value="money(totals?.revenue)"
+            :change="changes.revenue"
+            :icon="BadgeIndianRupee"
+            detail="Attributed publisher revenue"
+            accent="#FBBF24"
+            :sparkData="revenueSparkData"
           />
         </div>
         <div class="rounded-card border border-line bg-surface p-4 shadow-card" v-gsap-hover>

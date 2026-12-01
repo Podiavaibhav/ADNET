@@ -132,6 +132,14 @@ function isActive(to: string) {
   background: transparent;
 }
 
+@media (max-width: 1023px) {
+  .sidebar-frame {
+    background: rgba(12, 14, 26, 0.92);
+    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  }
+}
+
 .sidebar-nav {
   mask-image: linear-gradient(to bottom, transparent, black 8px, black calc(100% - 8px), transparent);
 }
