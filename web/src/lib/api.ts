@@ -1,4 +1,5 @@
 import type { LoginResponse } from '@/types'
+import { daysAgoUtc, todayUtc } from '@/lib/format'
 
 const BASE = '/api/v1'
 
@@ -151,6 +152,9 @@ function writeCache<T>(path: string, data: T): void {
 }
 
 export function clearApiCache(): void {
+  // Do not let a request that started under the previous session be joined by
+  // (or write its payload into) the next one.
+  inflightRequests.clear()
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const k = localStorage.key(i)
     if (k?.startsWith(CACHE_PREFIX)) localStorage.removeItem(k)
@@ -170,7 +174,14 @@ async function cachedGet<T>(path: string): Promise<T> {
   }).finally(() => inflightRequests.delete(path))
 
   inflightRequests.set(path, promise)
-  return cached ?? promise
+  if (cached === null) {
+    return promise
+  }
+
+  // Cache hit: the stored payload renders immediately and the request above
+  // refreshes it in the background, so a failed refresh must stay silent.
+  promise.catch(() => {})
+  return cached
 }
 
 export const api = {
@@ -190,11 +201,12 @@ export const api = {
 }
 
 export function prefetchAll(advertiserId?: string): void {
-  const today = new Date().toISOString().slice(0, 10)
-  const from30 = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10)
-  const from90 = new Date(Date.now() - 89 * 86_400_000).toISOString().slice(0, 10)
+  const today = todayUtc()
+  const from90 = daysAgoUtc(89)
 
-  cachedGet(`/dashboard?from=${from30}&to=${today}&model=last-touch`).catch(() => {})
+  // The dashboard's default range is the last 90 days, so prefetch that one:
+  // a 30-day payload is stored under a key DashboardView never reads.
+  cachedGet(`/dashboard?from=${from90}&to=${today}&model=last-touch`).catch(() => {})
 
   const prefetchForAdvertiser = (id: string) => {
     cachedGet(`/attribution/results?advertiserId=${id}&from=${from90}&to=${today}`).catch(() => {})

@@ -144,24 +144,29 @@ async function load() {
 
     const suggestionsFor = filters.advertiserId || (auth.isViewer ? auth.user?.advertiserId ?? '' : '')
     suggestion.value = null
-    if (suggestionsFor) {
-      suggestion.value = await api.get<BudgetSuggestion>(
-        `/budget-suggestions${query({ advertiserId: suggestionsFor, model: filters.model })}`,
-      )
-    }
 
-    if (!auth.isViewer) {
-      try {
-        const failures = await api.get<Paged<FailedEvent>>(`/failed-events${query({ page: 1, pageSize: 1 })}`)
-        failedCount.value = failures.total
-        failedCountBlocked.value = false
-      } catch {
-        failedCount.value = null
-        failedCountBlocked.value = true
-      }
-    } else {
+    // Neither request needs the other, so run them concurrently rather than
+    // making the slower one wait for the faster one to finish.
+    const suggestionsRequest = suggestionsFor
+      ? api.get<BudgetSuggestion>(
+          `/budget-suggestions${query({ advertiserId: suggestionsFor, model: filters.model })}`,
+        )
+      : Promise.resolve<BudgetSuggestion | null>(null)
+    const failuresRequest = auth.isViewer
+      ? Promise.resolve<Paged<FailedEvent> | null>(null)
+      : api.get<Paged<FailedEvent>>(`/failed-events${query({ page: 1, pageSize: 1 })}`)
+          .catch(() => null)
+
+    const [nextSuggestion, failures] = await Promise.all([suggestionsRequest, failuresRequest])
+    if (id !== requestId) return
+
+    suggestion.value = nextSuggestion
+    if (failures === null) {
       failedCount.value = null
       failedCountBlocked.value = true
+    } else {
+      failedCount.value = failures.total
+      failedCountBlocked.value = false
     }
   } catch (caught) {
     if (id === requestId) {
