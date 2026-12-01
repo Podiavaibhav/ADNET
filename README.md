@@ -1,6 +1,3 @@
-<p align="center">
-  <img src="docs/logo.png" alt="Vantage" width="80" />
-</p>
 
 <h1 align="center">Vantage</h1>
 
