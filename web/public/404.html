@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png" />
+    <meta name="theme-color" content="#0b0d11" />
+    <meta name="robots" content="noindex" />
+    <title>Page not found · Vantage</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #0b0d11;
+        --surface: #14171d;
+        --ink: #f3f4f6;
+        --ink-secondary: #a1a8b4;
+        --ink-tertiary: #6f7885;
+        --line: #262c36;
+        --brand: #3b82f6;
+        --brand-hover: #60a5fa;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        background: var(--page);
+        color: var(--ink);
+        font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        width: 100%;
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 3rem 1.5rem;
+      }
+
+      .eyebrow {
+        margin: 0;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--ink-tertiary);
+      }
+
+      h1 {
+        margin: 0.75rem 0 0;
+        font-size: clamp(2rem, 6vw, 2.5rem);
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -0.03em;
+      }
+
+      p.message {
+        margin: 0.75rem 0 0;
+        font-size: 0.9375rem;
+        line-height: 1.6;
+        color: var(--ink-secondary);
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 1.5rem;
+      }
+
+      .actions a,
+      .actions button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        border-radius: 8px;
+        padding: 0.625rem 1rem;
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      .actions .primary {
+        border: 1px solid transparent;
+        background: var(--brand);
+        color: #fff;
+      }
+
+      .actions .primary:hover {
+        background: var(--brand-hover);
+      }
+
+      .actions .secondary {
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--ink-secondary);
+      }
+
+      .actions .secondary:hover {
+        background: var(--surface);
+        color: var(--ink);
+      }
+
+      .details {
+        margin: 1.75rem 0 0;
+        font-size: 0.6875rem;
+        line-height: 1.6;
+        color: var(--ink-tertiary);
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">404 · Not found</p>
+      <h1>This page doesn’t exist</h1>
+      <p class="message">It may have been moved, removed, or never existed.</p>
+
+      <div class="actions">
+        <a class="primary" href="/">Go to dashboard</a>
+        <button class="secondary" type="button" id="go-back">Go back</button>
+      </div>
+
+      <p class="details">
+        404 NOT_FOUND<br />
+        <span id="requested-path"></span>
+      </p>
+    </main>
+
+    <script>
+      document.getElementById('requested-path').textContent = location.pathname
+
+      // A deep link into the site usually has no in-app history behind it, so
+      // only step back when the browser actually has somewhere to go.
+      document.getElementById('go-back').addEventListener('click', function () {
+        if (window.history.length > 1) window.history.back()
+        else window.location.replace('/')
+      })
+    </script>
+  </body>
+</html>

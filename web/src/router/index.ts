@@ -73,7 +73,12 @@ const router = createRouter({
       component: () => import('@/views/SettingsView.vue'),
       meta: { title: 'Settings', subtitle: 'Users and ingestion API keys' },
     },
-    { path: '/:pathMatch(.*)*', redirect: '/' },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
+      meta: { title: 'Page not found', subtitle: 'Check the address, or head back to the dashboard' },
+    },
   ],
 })
 
