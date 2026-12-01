@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import {
-  api, clearApiCache, getAccessToken, prefetchDashboard, refreshSession, setAccessToken,
+  api, clearApiCache, getAccessToken, prefetchAll, refreshSession, setAccessToken,
 } from '@/lib/api'
 import type { LoginResponse, Role, UserSummary } from '@/types'
 
@@ -37,6 +37,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(email: string, password: string) {
     const response = await api.post<LoginResponse>('/auth/login', { email, password })
     apply(response)
+    prefetchAll(response.user.advertiserId ?? undefined)
   }
 
   async function restore() {
@@ -48,7 +49,7 @@ export const useAuthStore = defineStore('auth', () => {
           if (cached) {
             user.value = JSON.parse(cached) as UserSummary
             ready.value = true
-            prefetchDashboard()
+            prefetchAll()
             refreshSession().then((r) => { if (r) apply(r); else clear() }).catch(() => clear())
             return
           }
@@ -57,7 +58,7 @@ export const useAuthStore = defineStore('auth', () => {
       const response = await refreshSession()
       if (response) {
         apply(response)
-        prefetchDashboard()
+        prefetchAll()
       }
     } finally {
       ready.value = true

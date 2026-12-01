@@ -157,10 +157,20 @@ export function clearApiCache(): void {
   }
 }
 
+const inflightRequests = new Map<string, Promise<unknown>>()
+
 async function cachedGet<T>(path: string): Promise<T> {
-  const fresh = await request<T>(path)
-  writeCache(path, fresh)
-  return fresh
+  const existing = inflightRequests.get(path) as Promise<T> | undefined
+  if (existing) return existing
+
+  const cached = readCache<T>(path)
+  const promise = request<T>(path).then((fresh) => {
+    writeCache(path, fresh)
+    return fresh
+  }).finally(() => inflightRequests.delete(path))
+
+  inflightRequests.set(path, promise)
+  return cached ?? promise
 }
 
 export const api = {
@@ -179,12 +189,28 @@ export const api = {
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 }
 
-export function prefetchDashboard(): void {
+export function prefetchAll(advertiserId?: string): void {
   const today = new Date().toISOString().slice(0, 10)
-  const from = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10)
-  cachedGet('/advertisers').catch(() => {})
-  cachedGet(`/dashboard?from=${from}&to=${today}&model=last-touch`).catch(() => {})
+  const from30 = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10)
+  const from90 = new Date(Date.now() - 89 * 86_400_000).toISOString().slice(0, 10)
+
+  cachedGet(`/dashboard?from=${from30}&to=${today}&model=last-touch`).catch(() => {})
+
+  const prefetchForAdvertiser = (id: string) => {
+    cachedGet(`/attribution/results?advertiserId=${id}&from=${from90}&to=${today}`).catch(() => {})
+    cachedGet(`/attribution/conversions?advertiserId=${id}&from=${from90}&to=${today}&model=last-touch`).catch(() => {})
+    cachedGet(`/budget-suggestions?advertiserId=${id}&model=last-touch`).catch(() => {})
+  }
+
+  cachedGet<{ id: string }[]>('/advertisers')
+    .then((list) => {
+      const id = advertiserId ?? list[0]?.id
+      if (id) prefetchForAdvertiser(id)
+    })
+    .catch(() => {})
 }
+
+export const prefetchDashboard = prefetchAll
 
 export function query(params: Record<string, string | number | boolean | null | undefined>): string {
   const search = new URLSearchParams()
