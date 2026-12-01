@@ -45,6 +45,7 @@ public static class DependencyInjection
         services.AddSingleton<ITokenService, TokenService>();
         services.AddSingleton<IEventPublisher, RabbitMqEventPublisher>();
         services.AddHttpContextAccessor();
+        services.AddMemoryCache();
 
         services.AddDbContext<AdPilotDbContext>((sp, options) =>
         {

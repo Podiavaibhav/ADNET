@@ -200,26 +200,16 @@ export const api = {
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 }
 
-export function prefetchAll(advertiserId?: string): void {
+export function prefetchAll(): void {
   const today = todayUtc()
   const from90 = daysAgoUtc(89)
 
-  // The dashboard's default range is the last 90 days, so prefetch that one:
-  // a 30-day payload is stored under a key DashboardView never reads.
+  // Only what the first screen needs: the dashboard's default 90-day range and
+  // the advertiser list. The attribution and budget views used to be prefetched
+  // here as well, which fired their whole query load at login and on every page
+  // load, competing with the dashboard for the same database connections.
   cachedGet(`/dashboard?from=${from90}&to=${today}&model=last-touch`).catch(() => {})
-
-  const prefetchForAdvertiser = (id: string) => {
-    cachedGet(`/attribution/results?advertiserId=${id}&from=${from90}&to=${today}`).catch(() => {})
-    cachedGet(`/attribution/conversions?advertiserId=${id}&from=${from90}&to=${today}&model=last-touch`).catch(() => {})
-    cachedGet(`/budget-suggestions?advertiserId=${id}&model=last-touch`).catch(() => {})
-  }
-
-  cachedGet<{ id: string }[]>('/advertisers')
-    .then((list) => {
-      const id = advertiserId ?? list[0]?.id
-      if (id) prefetchForAdvertiser(id)
-    })
-    .catch(() => {})
+  cachedGet<{ id: string }[]>('/advertisers').catch(() => {})
 }
 
 export const prefetchDashboard = prefetchAll

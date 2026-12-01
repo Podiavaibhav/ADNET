@@ -8,7 +8,7 @@ gsap.registerPlugin(TextPlugin)
 
 import { useRouter } from 'vue-router'
 
-import { ApiError, prefetchDashboard } from '@/lib/api'
+import { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import MagicRings from '@/components/MagicRings.vue'
 
@@ -37,7 +37,6 @@ async function submit() {
   busy.value = true
   try {
     await auth.login(email.value.trim(), password.value)
-    prefetchDashboard()
     router.replace('/')
   } catch (caught) {
     error.value =

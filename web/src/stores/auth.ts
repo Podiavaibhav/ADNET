@@ -37,7 +37,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(email: string, password: string) {
     const response = await api.post<LoginResponse>('/auth/login', { email, password })
     apply(response)
-    prefetchAll(response.user.advertiserId ?? undefined)
+    prefetchAll()
   }
 
   async function restore() {
