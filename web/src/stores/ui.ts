@@ -9,6 +9,7 @@ export const useUiStore = defineStore('ui', () => {
   const notifications = ref<{ id: string; message: string; tone: 'warn' | 'info' }[]>([])
   const notificationOpen = ref(false)
   const searchOpen = ref(false)
+  const filtersOpen = ref(false)
   let toastTimer: ReturnType<typeof setTimeout> | null = null
 
   function openSidebar() {
@@ -56,6 +57,7 @@ export const useUiStore = defineStore('ui', () => {
     notifications,
     notificationOpen,
     searchOpen,
+    filtersOpen,
     openSidebar,
     closeSidebar,
     toggleSidebar,

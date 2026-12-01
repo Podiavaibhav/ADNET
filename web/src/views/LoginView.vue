@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { ArrowRight, BarChart3, TrendingUp, Zap } from 'lucide-vue-next'
 import { onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+
 import gsap from 'gsap'
 import { TextPlugin } from 'gsap/TextPlugin'
+gsap.registerPlugin(TextPlugin)
+
+import { useRouter } from 'vue-router'
 
 import { ApiError, prefetchDashboard } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
-
-gsap.registerPlugin(TextPlugin)
+import MagicRings from '@/components/MagicRings.vue'
 
 const auth = useAuthStore()
+const router = useRouter()
+
 const taglineRef = ref<HTMLElement>()
 const subtitleRef = ref<HTMLElement>()
 
@@ -22,8 +26,6 @@ onMounted(() => {
   tl.from('.feature-card', { opacity: 0, y: 30, stagger: 0.15, duration: 0.5, ease: 'power2.out' }, 1.8)
   tl.from('.login-panel', { opacity: 0, x: 30, duration: 0.6, ease: 'power2.out' }, 0.2)
 })
-const router = useRouter()
-const route = useRoute()
 
 const email = ref('')
 const password = ref('')
@@ -36,8 +38,7 @@ async function submit() {
   try {
     await auth.login(email.value.trim(), password.value)
     prefetchDashboard()
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-    await router.replace(redirect)
+    router.replace('/')
   } catch (caught) {
     error.value =
       caught instanceof ApiError && caught.status === 429
@@ -49,119 +50,137 @@ async function submit() {
     busy.value = false
   }
 }
+
 </script>
 
 <template>
-  <div class="flex min-h-screen">
-    <!-- Left: Brand panel -->
-    <div class="hidden w-1/2 flex-col justify-between bg-ink p-12 lg:flex">
-      <div>
-        <div class="brand-logo flex items-center gap-3">
-          <div class="flex size-9 items-center justify-center rounded-[8px] bg-white/15">
-            <svg viewBox="0 0 32 32" fill="none" class="size-6" aria-hidden="true">
-              <path d="M7 22 L12 14 L17 17 L25 8" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M21 8 L25 8 L25 12" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>
-          <p class="text-[2rem] font-bold tracking-tight text-white">Vantage</p>
-        </div>
-        <p class="mt-1 text-sm text-white/50">Campaign intelligence platform</p>
-      </div>
-
-      <div class="space-y-10">
-        <h2 class="max-w-md text-[2.75rem] font-semibold leading-[1.1] tracking-tight text-white">
-          <span ref="taglineRef" class="block">&nbsp;</span>
-          <span ref="subtitleRef" class="block">&nbsp;</span>
-        </h2>
-        <div class="grid grid-cols-3 gap-6">
-          <div class="feature-card space-y-3">
-            <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
-              <BarChart3 :size="20" class="text-white/80" />
-            </div>
-            <p class="text-xs leading-relaxed text-white/60">
-              Real-time dashboards across every campaign and channel.
-            </p>
-          </div>
-          <div class="feature-card space-y-3">
-            <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
-              <TrendingUp :size="20" class="text-white/80" />
-            </div>
-            <p class="text-xs leading-relaxed text-white/60">
-              Multi-touch attribution models for precise ROI measurement.
-            </p>
-          </div>
-          <div class="feature-card space-y-3">
-            <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
-              <Zap :size="20" class="text-white/80" />
-            </div>
-            <p class="text-xs leading-relaxed text-white/60">
-              AI-guided budget optimization across your portfolio.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <p class="text-micro text-white/30">
-        Multi-tenant ad platform · Synthetic demo data
-      </p>
+  <div class="relative min-h-screen w-full overflow-hidden bg-black">
+    <!-- LAYER 1: Full-screen background ripple -->
+    <div class="fixed inset-0 z-0 h-full w-full pointer-events-none">
+      <MagicRings
+        class="absolute inset-0"
+        :color="'#A855F7'"
+        :colorTwo="'#6366F1'"
+        :ringCount="6"
+        :motion="'pulse'"
+        :speed="1"
+        :glow="1"
+        :lineThickness="2"
+        :baseRadius="0.35"
+        :theme="'dark'"
+      />
     </div>
 
-    <!-- Right: Sign-in form -->
-    <div class="login-panel flex flex-1 flex-col justify-center bg-surface px-6 py-10 lg:px-16">
-      <div class="mx-auto w-full max-w-sm">
-        <p class="text-xl font-bold tracking-tight lg:hidden">Vantage</p>
-        <h1 class="mt-6 text-title font-semibold tracking-tight lg:mt-0">Sign in to your account</h1>
-        <p class="mt-2 text-sm text-ink-secondary">
-          Enter your credentials to access the dashboard.
+    <!-- LAYER 2: 2-Column Content Grid -->
+    <div class="relative z-10 grid min-h-screen w-full grid-cols-1 lg:grid-cols-2">
+
+      <!-- LEFT COLUMN: Branding & features -->
+      <div class="flex flex-col justify-between p-12 lg:p-16">
+        <div class="brand-logo"></div>
+
+        <div class="-mt-8 space-y-10">
+          <h2 class="max-w-lg text-[4.5rem] font-extrabold leading-[1] tracking-[-0.03em] text-white" style="font-family: 'Space Grotesk Variable', sans-serif;">
+            <span ref="taglineRef" class="block">&nbsp;</span>
+            <span ref="subtitleRef" class="block">&nbsp;</span>
+          </h2>
+          <div class="grid grid-cols-3 gap-6">
+            <div class="feature-card space-y-3">
+              <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
+                <BarChart3 :size="20" class="text-white/80" />
+              </div>
+              <p class="text-xs leading-relaxed text-white/60">
+                Real-time dashboards across every campaign and channel.
+              </p>
+            </div>
+            <div class="feature-card space-y-3">
+              <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
+                <TrendingUp :size="20" class="text-white/80" />
+              </div>
+              <p class="text-xs leading-relaxed text-white/60">
+                Multi-touch attribution models for precise ROI measurement.
+              </p>
+            </div>
+            <div class="feature-card space-y-3">
+              <div class="flex size-10 items-center justify-center rounded-[10px] bg-white/10">
+                <Zap :size="20" class="text-white/80" />
+              </div>
+              <p class="text-xs leading-relaxed text-white/60">
+                AI-guided budget optimization across your portfolio.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-zinc-500 text-xs">
+          Multi-tenant ad platform · Synthetic demo data
         </p>
+      </div>
 
-        <form class="mt-8 space-y-5" @submit.prevent="submit">
-          <div>
-            <label for="email" class="block text-micro font-medium text-ink-secondary">Email address</label>
-            <input
-              id="email"
-              v-model="email"
-              type="email"
-              autocomplete="username"
-              required
-              class="mt-1.5 w-full rounded-[8px] border border-line bg-page px-3.5 py-2.5 text-sm placeholder:text-ink-tertiary focus:border-brand focus:bg-surface focus:outline-none"
-              placeholder="you@company.test"
-            />
-          </div>
-          <div>
-            <label for="password" class="block text-micro font-medium text-ink-secondary">Password</label>
-            <input
-              id="password"
-              v-model="password"
-              type="password"
-              autocomplete="current-password"
-              required
-              class="mt-1.5 w-full rounded-[8px] border border-line bg-page px-3.5 py-2.5 text-sm placeholder:text-ink-tertiary focus:border-brand focus:bg-surface focus:outline-none"
-              placeholder="••••••••"
-            />
-          </div>
-
-          <p v-if="error" role="alert" class="rounded-[8px] bg-red-50 px-3 py-2 text-sm text-danger">
-            {{ error }}
+      <!-- RIGHT COLUMN: Centered Login Form -->
+      <div class="login-panel flex items-center justify-center p-8 lg:p-16">
+        <div class="w-full max-w-md space-y-6">
+          <p class="text-xl font-bold tracking-tight text-white lg:hidden">
+            Vantage
+          </p>
+          <h1 class="login-title text-2xl font-semibold tracking-tight text-white">
+            Sign in to your account
+          </h1>
+          <p class="text-zinc-400">
+            Enter your credentials to access the dashboard.
           </p>
 
-          <button
-            type="submit"
-            :disabled="busy"
-            class="inline-flex w-full items-center justify-center gap-2 rounded-[8px] bg-brand px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-brand-hover disabled:opacity-60"
-          >
-            {{ busy ? 'Signing in…' : 'Sign in' }}
-            <ArrowRight v-if="!busy" :size="16" aria-hidden="true" />
-          </button>
-        </form>
+          <form class="space-y-5" @submit.prevent="submit">
+            <div>
+              <label for="email" class="block text-zinc-300 font-medium">
+                Email address
+              </label>
+              <input
+                id="email"
+                v-model="email"
+                type="email"
+                autocomplete="username"
+                required
+                class="mt-1.5 w-full rounded-[8px] border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm placeholder:text-zinc-500 focus:border-brand focus:bg-white/10 focus:outline-none"
+                placeholder="you@company.test"
+              />
+            </div>
+            <div>
+              <label for="password" class="block text-zinc-300 font-medium">
+                Password
+              </label>
+              <input
+                id="password"
+                v-model="password"
+                type="password"
+                autocomplete="current-password"
+                required
+                class="mt-1.5 w-full rounded-[8px] border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm placeholder:text-zinc-500 focus:border-brand focus:outline-none"
+                placeholder="••••••••"
+              />
+            </div>
 
-        <div class="mt-8 rounded-[8px] border border-line-subtle bg-page p-4">
-          <p class="text-micro font-medium text-ink-secondary">Demo credentials</p>
-          <div class="mt-2 space-y-1.5 text-micro text-ink-secondary">
-            <p><span class="text-ink font-medium">Admin:</span> admin@alpha.test</p>
-            <p><span class="text-ink font-medium">Manager:</span> manager@alpha.test</p>
-            <p><span class="text-ink font-medium">Viewer:</span> viewer@alpha.test</p>
-            <p class="pt-1 text-ink-tertiary">Password for all: Demo_Passw0rd!2026</p>
+            <p v-if="error" role="alert" class="mt-4 rounded-lg bg-white/10 border border-white/10 px-4 py-2 text-sm text-red-400">
+              {{ error }}
+            </p>
+
+            <button
+              type="submit"
+              :disabled="busy"
+              class="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[8px] bg-brand px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-brand-hover disabled:opacity-60"
+            >
+              {{ busy ? 'Signing in…' : 'Sign in' }}
+              <ArrowRight v-if="!busy" :size="16" aria-hidden="true" />
+            </button>
+          </form>
+
+          <p class="mt-4 text-zinc-400">
+            Demo credentials
+          </p>
+          <div class="mt-2 text-zinc-500 text-xs">
+            <p><span class="text-white font-medium">Admin:</span> admin@alpha.test</p>
+            <p><span class="text-white font-medium">Manager:</span> manager@alpha.test</p>
+            <p><span class="text-white font-medium">Viewer:</span> viewer@alpha.test</p>
+            <p class="pt-1 text-zinc-400">Password for all: Demo_Passw0rd!2026</p>
           </div>
         </div>
       </div>

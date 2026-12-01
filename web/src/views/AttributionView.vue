@@ -170,9 +170,10 @@ onMounted(async () => {
       <span>Last successful run: <strong class="text-ink">{{ dateTime(results.lastRunAt) }}</strong></span>
       <span>Range: {{ date(results.from) }} – {{ date(results.to) }}</span>
       <span
-        class="rounded-full border px-2 py-0.5"
-        :class="results.stale ? 'border-amber-200 bg-amber-50 text-warn' : 'border-emerald-200 bg-emerald-50 text-ok'"
+        class="inline-flex items-center gap-1.5 text-micro font-medium"
+        :class="results.stale ? 'text-warn' : 'text-ok'"
       >
+        <span class="size-1.5 rounded-full" :class="results.stale ? 'bg-warn' : 'bg-ok'" />
         {{ results.stale ? 'Stale: newer events or range not fully covered' : 'Up to date' }}
       </span>
       <span v-if="results.runsRunning">A run is in progress.</span>

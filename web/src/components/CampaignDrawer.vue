@@ -174,7 +174,7 @@ async function submit() {
 
       <p v-if="errors.form" role="alert" class="text-sm text-danger">{{ errors.form }}</p>
 
-      <div v-if="conflict" role="alert" class="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-warn">
+      <div v-if="conflict" role="alert" class="rounded border border-warn/20 bg-warn/10 p-3 text-sm text-warn">
         {{ conflict }}
         <button type="button" class="ml-2 font-medium underline" @click="emit('saved')">
           Reload

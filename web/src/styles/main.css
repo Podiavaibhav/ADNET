@@ -1,10 +1,11 @@
 @import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/space-grotesk/index.css';
 @import 'tailwindcss';
 @import './tokens.css';
 
 @layer base {
   :root {
-    color-scheme: light;
+    color-scheme: dark;
   }
 
   body {
@@ -24,6 +25,11 @@
 
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+  .rounded-card {
+    backdrop-filter: blur(12px) saturate(1.4);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
   }
 
   /* Neo Swiss: crisp transitions on interactive elements */

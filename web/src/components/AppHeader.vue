@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell, LogOut, Menu, Search, Sparkles } from 'lucide-vue-next'
+import { Bell, LogOut, Menu, Search } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -19,7 +19,13 @@ const subtitle = computed(() => route.meta.subtitle as string | undefined)
 const searchQuery = ref('')
 const searchExpanded = ref(false)
 
+const isDashboard = computed(() => route.name === 'dashboard' || route.path === '/')
+
 function toggleSearch() {
+  if (isDashboard.value) {
+    ui.filtersOpen = !ui.filtersOpen
+    return
+  }
   searchExpanded.value = !searchExpanded.value
   if (searchExpanded.value) {
     setTimeout(() => {
@@ -47,7 +53,7 @@ async function signOut() {
 
 <template>
   <header
-    class="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-surface/80 px-5 backdrop-blur-md lg:px-8"
+    class="sticky top-0 z-20 mx-4 mt-3 flex h-12 items-center gap-3 rounded-full bg-surface/60 px-5 backdrop-blur-xl lg:mx-6"
   >
     <button
       type="button"
@@ -147,15 +153,6 @@ async function signOut() {
         </div>
       </Transition>
     </div>
-
-    <button
-      type="button"
-      class="inline-flex items-center gap-1.5 rounded-[8px] bg-brand/5 px-3 py-1.5 text-micro font-medium text-brand hover:bg-brand/10"
-      @click="ui.openAssistant()"
-    >
-      <Sparkles :size="14" aria-hidden="true" />
-      Ask Vantage
-    </button>
 
     <div class="hidden items-center gap-3 border-l border-line pl-3 sm:flex">
       <div class="text-right">

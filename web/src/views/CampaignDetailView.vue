@@ -203,7 +203,7 @@ const editable = computed(
           <button
             v-if="campaign.status === 'Draft'"
             type="button"
-            class="inline-flex items-center gap-1 rounded border border-line px-3 py-1.5 text-xs font-medium text-danger hover:bg-red-50"
+            class="inline-flex items-center gap-1 rounded border border-line px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger/10"
             @click="remove"
           >
             <Trash2 :size="14" aria-hidden="true" />
@@ -215,7 +215,7 @@ const editable = computed(
       <div
         v-if="conflict"
         role="alert"
-        class="rounded-card border border-amber-200 bg-amber-50 p-3 text-sm text-warn"
+        class="rounded-card border border-warn/20 bg-warn/10 p-3 text-sm text-warn"
       >
         {{ conflict }}
         <button type="button" class="ml-2 font-medium underline" @click="load">Reload campaign</button>

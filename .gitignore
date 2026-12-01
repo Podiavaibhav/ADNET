@@ -50,6 +50,10 @@ Thumbs.db
 *.swo
 *~
 
+# ---- Core dumps ----
+core
+core.*
+
 # ---- Tools output ----
 docs/evidence/**/*.trx
 tools/**/out/

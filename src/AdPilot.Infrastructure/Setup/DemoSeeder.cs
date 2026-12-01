@@ -155,7 +155,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
                 Id = Guid.NewGuid(),
                 TenantId = spec.Id,
                 AdvertiserId = advertiser.Id,
-                From = today.AddDays(-30),
+                From = today.AddDays(-90),
                 To = today,
                 Status = AttributionRunStatus.Succeeded,
                 StartedAt = runStarted,
@@ -314,7 +314,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
             var end = status == CampaignStatus.Completed ? today.AddDays(-12)
                 : status == CampaignStatus.Active ? today.AddDays(21)
                 : today.AddDays(7);
-            var budget = 120_000m + (i * 45_000m) + (rng.Next(20) * 1_000m);
+            var budget = 360_000m + (i * 135_000m) + (rng.Next(20) * 1_000m);
 
             var campaign = new Campaign
             {
@@ -343,7 +343,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
         List<AdEvent> clicks, Dictionary<(Guid, DateOnly), (int, int)> stats, List<SpendEntry> spend)
     {
         var campaign = campaignSpec.Campaign;
-        var first = campaign.StartDate > today.AddDays(-30) ? campaign.StartDate : today.AddDays(-30);
+        var first = campaign.StartDate > today.AddDays(-90) ? campaign.StartDate : today.AddDays(-90);
         var last = campaign.EndDate < today ? campaign.EndDate : today;
 
         for (var day = first; day <= last; day = day.AddDays(1))
@@ -398,7 +398,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
         foreach (var campaignSpec in campaigns.Where(c => c.HasDelivery))
         {
             var campaign = campaignSpec.Campaign;
-            var first = campaign.StartDate > today.AddDays(-30) ? campaign.StartDate : today.AddDays(-30);
+            var first = campaign.StartDate > today.AddDays(-90) ? campaign.StartDate : today.AddDays(-90);
             var last = campaign.EndDate < today ? campaign.EndDate : today;
             for (var day = first; day <= last; day = day.AddDays(1))
             {
@@ -440,7 +440,7 @@ public sealed class DemoSeeder(string migratorConnection, IClock clock)
         TenantSpec spec, Advertiser advertiser, List<CampaignSpec> campaigns, DateOnly today,
         Random rng, List<AdEvent> clicks, List<AdEvent> conversions)
     {
-        for (var day = today.AddDays(-30); day <= today; day = day.AddDays(1))
+        for (var day = today.AddDays(-90); day <= today; day = day.AddDays(1))
         {
             var dayClicks = clicks.Where(c => DateOnly.FromDateTime(c.OccurredAt) == day).ToList();
             if (dayClicks.Count == 0)

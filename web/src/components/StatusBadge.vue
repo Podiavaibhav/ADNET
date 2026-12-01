@@ -21,19 +21,17 @@ const tone = computed(() => {
       return 'neutral'
   }
 })
-
-const classes = computed(() => ({
-  ok: 'bg-emerald-50 text-ok border-emerald-200',
-  warn: 'bg-amber-50 text-warn border-amber-200',
-  danger: 'bg-red-50 text-danger border-red-200',
-  neutral: 'bg-page text-ink-secondary border-line',
-}[tone.value]))
 </script>
 
 <template>
   <span
-    class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-micro font-medium"
-    :class="classes"
+    class="inline-flex items-center gap-1.5 text-micro font-medium"
+    :class="{
+      'text-ok': tone === 'ok',
+      'text-warn': tone === 'warn',
+      'text-danger': tone === 'danger',
+      'text-ink-secondary': tone === 'neutral',
+    }"
   >
     <span
       class="size-1.5 rounded-full"

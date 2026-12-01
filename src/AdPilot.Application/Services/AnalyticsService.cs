@@ -20,6 +20,9 @@ public sealed class AnalyticsService(
         MetricSet Metrics,
         Dictionary<DateOnly, decimal> SpendByDay,
         Dictionary<DateOnly, decimal> RevenueByDay,
+        Dictionary<DateOnly, int> ImpressionsByDay,
+        Dictionary<DateOnly, int> ClicksByDay,
+        Dictionary<DateOnly, int> ConversionsByDay,
         Dictionary<Guid, decimal> SpendByCampaign,
         Dictionary<Guid, decimal> RevenueByCampaign,
         Dictionary<Guid, int> ConversionsByCampaign,
@@ -59,7 +62,10 @@ public sealed class AnalyticsService(
             trend.Add(new TrendPoint(
                 day,
                 current.SpendByDay.GetValueOrDefault(day),
-                current.RevenueByDay.GetValueOrDefault(day)));
+                current.RevenueByDay.GetValueOrDefault(day),
+                current.ImpressionsByDay.GetValueOrDefault(day),
+                current.ClicksByDay.GetValueOrDefault(day),
+                current.ConversionsByDay.GetValueOrDefault(day)));
         }
 
         var channelRows = Enum.GetValues<Channel>()
@@ -103,11 +109,15 @@ public sealed class AnalyticsService(
 
         var attribution = await AttributionStatusAsync(access, advertiserId, request.Model, ct);
 
+        var spendBounds = campaigns.Values
+            .Select(c => current.SpendByCampaign.GetValueOrDefault(c.Id))
+            .ToList();
+
         return new DashboardResponse(
             request.From, request.To, advertiserName,
             request.Channel?.ToApi(), request.Model.ToApi(), "UTC",
             new DashboardTotals(current.Metrics, previous.Metrics, Change(current.Metrics, previous.Metrics)),
-            trend, channelRows, top, attribution);
+            trend, channelRows, top, BuildSpendBuckets(spendBounds), attribution);
     }
 
     /// <summary>Metrics and trend for one campaign, used by the detail screen and the assistant.</summary>
@@ -132,7 +142,9 @@ public sealed class AnalyticsService(
         for (var day = from; day <= to; day = day.AddDays(1))
         {
             trend.Add(new TrendPoint(
-                day, data.SpendByDay.GetValueOrDefault(day), data.RevenueByDay.GetValueOrDefault(day)));
+                day, data.SpendByDay.GetValueOrDefault(day), data.RevenueByDay.GetValueOrDefault(day),
+                data.ImpressionsByDay.GetValueOrDefault(day), data.ClicksByDay.GetValueOrDefault(day),
+                data.ConversionsByDay.GetValueOrDefault(day)));
         }
 
         return new CampaignPerformanceDto(row, data.Metrics, trend, from, to, model.ToApi());
@@ -235,6 +247,87 @@ public sealed class AnalyticsService(
             lowest.Roas, highest.Roas, inputs);
     }
 
+    private static IReadOnlyList<SpendBucketDto> BuildSpendBuckets(IReadOnlyList<decimal> spends)
+    {
+        var positive = spends.Where(s => s > 0).OrderBy(s => s).ToList();
+        if (positive.Count == 0)
+        {
+            return [];
+        }
+
+        var max = positive[^1];
+        var targetBuckets = positive.Count < 6 ? 4 : 5;
+        var rawWidth = max / targetBuckets;
+        var width = NiceWidth(rawWidth);
+        if (width <= 0)
+        {
+            width = max > 0 ? max : 1m;
+        }
+
+        var bucketCount = (int)Math.Ceiling(max / width);
+        if (bucketCount < 1)
+        {
+            bucketCount = 1;
+        }
+
+        var result = new List<SpendBucketDto>(bucketCount);
+        for (var i = 0; i < bucketCount; i++)
+        {
+            var min = i * width;
+            var maxEdge = (i + 1) * width;
+            var isLast = i == bucketCount - 1;
+
+            var items = positive.Where(s => s >= min && (isLast ? s <= maxEdge : s < maxEdge)).ToList();
+            var total = items.Sum();
+            result.Add(new SpendBucketDto(
+                $"{CompactInr(min)}–{CompactInr(maxEdge)}",
+                min,
+                maxEdge,
+                items.Count,
+                total));
+        }
+
+        // Drop trailing empty buckets so we don't show zeros at the tail.
+        while (result.Count > 1 && result[^1].CampaignCount == 0 && result[^1].TotalSpend == 0)
+        {
+            result.RemoveAt(result.Count - 1);
+        }
+
+        return result;
+    }
+
+    private static decimal NiceWidth(decimal raw)
+    {
+        if (raw <= 0)
+        {
+            return 1m;
+        }
+
+        var magnitude = (decimal)Math.Pow(10, Math.Floor(Math.Log10((double)raw)));
+        if (magnitude <= 0)
+        {
+            magnitude = 1m;
+        }
+        var normalized = raw / magnitude;
+        decimal nice = normalized switch
+        {
+            <= 1m => 1m,
+            <= 2m => 2m,
+            <= 2.5m => 2.5m,
+            <= 5m => 5m,
+            _ => 10m
+        };
+        return nice * magnitude;
+    }
+
+    private static string CompactInr(decimal value)
+    {
+        if (value >= 10_000_000m) return $"₹{value / 10_000_000m:0.##}Cr";
+        if (value >= 100_000m) return $"₹{value / 100_000m:0.##}L";
+        if (value >= 1_000m) return $"₹{value / 1_000m:0.##}k";
+        return $"₹{value:0}";
+    }
+
     public async Task<AttributionStatusDto> AttributionStatusAsync(
         AccessScope access, Guid? advertiserId, AttributionModel model, CancellationToken ct)
     {
@@ -288,7 +381,7 @@ public sealed class AnalyticsService(
     {
         var empty = new PeriodData(
             new MetricSet(0, 0, 0, 0, null, null, 0, null, null, null),
-            [], [], [], [], [], [], []);
+            [], [], [], [], [], [], [], [], [], []);
 
         if (campaignIds.Count == 0)
         {
@@ -307,7 +400,7 @@ public sealed class AnalyticsService(
         var stats = await db.DailyCampaignStats.AsNoTracking()
             .Where(s => s.TenantId == access.TenantId && campaignIds.Contains(s.CampaignId)
                         && s.Date >= from && s.Date <= to)
-            .Select(s => new { s.CampaignId, s.Impressions, s.Clicks })
+            .Select(s => new { s.CampaignId, s.Date, s.Impressions, s.Clicks })
             .ToListAsync(ct);
 
         var creditRows = await (
@@ -327,6 +420,15 @@ public sealed class AnalyticsService(
         var revenueByDay = creditRows
             .GroupBy(c => DateOnly.FromDateTime(c.OccurredAt))
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Revenue));
+        var impressionsByDay = stats
+            .GroupBy(s => s.Date)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Impressions));
+        var clicksByDay = stats
+            .GroupBy(s => s.Date)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Clicks));
+        var conversionsByDay = creditRows
+            .GroupBy(c => DateOnly.FromDateTime(c.OccurredAt))
+            .ToDictionary(g => g.Key, g => g.Select(x => x.ConversionId).Distinct().Count());
 
         var spendByCampaign = spendRows.GroupBy(s => s.CampaignId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
@@ -352,7 +454,8 @@ public sealed class AnalyticsService(
             Metrics.Cpa(spend, conversions), Metrics.Roas(revenue, spend), Metrics.Roi(revenue, spend));
 
         return new PeriodData(
-            metrics, spendByDay, revenueByDay, spendByCampaign, revenueByCampaign,
+            metrics, spendByDay, revenueByDay, impressionsByDay, clicksByDay, conversionsByDay,
+            spendByCampaign, revenueByCampaign,
             conversionsByCampaign, impressionsByCampaign, clicksByCampaign);
     }
 

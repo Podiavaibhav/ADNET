@@ -62,6 +62,12 @@ const router = createRouter({
       meta: { title: 'Audit log', subtitle: 'Who changed what, and when' },
     },
     {
+      path: '/assistant',
+      name: 'assistant',
+      component: () => import('@/views/AssistantView.vue'),
+      meta: { title: 'Ask Vantage', subtitle: 'Chat with your data' },
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: () => import('@/views/SettingsView.vue'),

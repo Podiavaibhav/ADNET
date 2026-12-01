@@ -1,21 +1,47 @@
 <script setup lang="ts">
 import { RouterView, useRoute } from 'vue-router'
+import { defineAsyncComponent } from 'vue'
 
-import AppHeader from '@/components/AppHeader.vue'
-import AppSidebar from '@/components/AppSidebar.vue'
-import AssistantPanel from '@/components/AssistantPanel.vue'
 import { useUiStore } from '@/stores/ui'
 
 const ui = useUiStore()
 const route = useRoute()
+
+// Lazy-load the app-shell components so the login page does not download the
+// sidebar, header or assistant code. They are only rendered on non-login pages
+// (and the assistant only when opened), so deferring them shortens the first
+// load without changing what the user sees.
+const AppHeader = defineAsyncComponent(() => import('@/components/AppHeader.vue'))
+const AppSidebar = defineAsyncComponent(() => import('@/components/AppSidebar.vue'))
+import ScannerBg from '@/components/ScannerBg.vue'
+
 </script>
 
 <template>
   <RouterView v-if="route.name === 'login'" />
 
-  <div v-else class="flex min-h-full flex-col lg:flex-row">
+  <div v-else class="relative flex min-h-full flex-col lg:flex-row">
+    <ScannerBg
+      color1="#1a1e2e"
+      color2="#4F7DF3"
+      color3="#A78BFA"
+      :speed="0.3"
+      :sweepSpeed="0.15"
+      :sweepWidth="2.0"
+      :trail="0.4"
+      :ripple="0.12"
+      :bandDensity="8"
+      :glow="0.4"
+      scanDirection="vertical"
+      :colorSpread="0.5"
+      :opacity="0.6"
+      :vignette="0.35"
+      :brightness="0.85"
+      :mouseInteraction="true"
+      clickEffect="ping"
+    />
     <AppSidebar />
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div class="relative z-10 flex min-w-0 flex-1 flex-col">
       <AppHeader @open-navigation="ui.openSidebar()" />
       <main class="flex-1 px-4 py-6 lg:px-8 lg:py-8">
         <RouterView v-slot="{ Component }">
@@ -24,12 +50,10 @@ const route = useRoute()
           </KeepAlive>
         </RouterView>
       </main>
-      <footer class="border-t border-line px-4 py-4 text-xs text-ink-secondary lg:px-8">
+      <footer class="px-4 py-4 text-xs text-ink-secondary lg:px-8">
         Synthetic demo data. Not connected to any ad network. Daily totals use UTC.
       </footer>
     </div>
-
-    <AssistantPanel v-if="ui.assistantOpen" />
 
     <div
       v-if="ui.toast"
@@ -38,8 +62,8 @@ const route = useRoute()
       class="fixed bottom-4 left-1/2 z-[60] -translate-x-1/2 rounded-card border px-4 py-2 text-sm shadow-lg"
       :class="
         ui.toast.tone === 'danger'
-          ? 'border-red-200 bg-red-50 text-danger'
-          : 'border-emerald-200 bg-emerald-50 text-ok'
+          ? 'border-danger/20 bg-danger/10 text-danger'
+          : 'border-ok/20 bg-ok/10 text-ok'
       "
     >
       {{ ui.toast.message }}

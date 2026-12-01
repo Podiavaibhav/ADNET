@@ -16,6 +16,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 
 COPY --from=build /app/publish .
+RUN apt-get update -qq && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 USER $APP_UID
 EXPOSE 8080
 CMD ["sh", "-c", "ASPNETCORE_URLS=http://+:${PORT:-8080} dotnet AdPilot.Api.dll"]

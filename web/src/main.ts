@@ -5,5 +5,10 @@ import { createApp } from 'vue'
 
 import App from '@/App.vue'
 import router from '@/router'
+import gsapHover from '@/directives/gsapHover'
 
-createApp(App).use(createPinia()).use(router).mount('#app')
+const app = createApp(App)
+app.use(createPinia())
+app.use(router)
+app.directive('gsap-hover', gsapHover)
+app.mount('#app')

@@ -54,7 +54,7 @@ public sealed class AuthController(
         await auth.LogoutAsync(Request.Cookies[cookieSettings.Value.Name], ct);
         Response.Cookies.Delete(cookieSettings.Value.Name, new Microsoft.AspNetCore.Http.CookieOptions
         {
-            Path = "/api/v1/auth",
+            Path = "/",
             Secure = cookieSettings.Value.Secure,
             HttpOnly = true,
             SameSite = SameSiteMode.Strict,
@@ -77,7 +77,7 @@ public sealed class AuthController(
             HttpOnly = true,
             Secure = cookieSettings.Value.Secure,
             SameSite = SameSiteMode.Strict,
-            Path = "/api/v1/auth",
+            Path = "/",
             Expires = expiresAt,
             IsEssential = true,
         });

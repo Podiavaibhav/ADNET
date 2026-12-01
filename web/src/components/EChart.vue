@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
-import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { BarChart, LineChart, PieChart, FunnelChart, RadarChart, ScatterChart, TreemapChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent, RadarComponent } from 'echarts/components'
 import * as echarts from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
+echarts.use([BarChart, LineChart, PieChart, FunnelChart, RadarChart, ScatterChart, TreemapChart, GridComponent, TooltipComponent, LegendComponent, RadarComponent, CanvasRenderer])
 
 const props = defineProps<{
   option: echarts.EChartsCoreOption

@@ -120,6 +120,9 @@ export interface TrendPoint {
   date: string
   spend: number
   revenue: number
+  impressions: number
+  clicks: number
+  conversions: number
 }
 
 export interface ChannelRow {
@@ -146,6 +149,14 @@ export interface CampaignRow {
   budgetUsedPercent: number
 }
 
+export interface SpendBucket {
+  label: string
+  min: number
+  max: number
+  campaignCount: number
+  totalSpend: number
+}
+
 export interface Dashboard {
   from: string
   to: string
@@ -161,6 +172,7 @@ export interface Dashboard {
   trend: TrendPoint[]
   channels: ChannelRow[]
   topCampaigns: CampaignRow[]
+  spendBuckets: SpendBucket[]
   attribution: { model: string; calculatedAt: string | null; stale: boolean }
 }
 

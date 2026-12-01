@@ -2,30 +2,34 @@
  * Neo Swiss design tokens. Every colour, type size and radius used by a
  * component comes from here, so the visual system changes in one place.
  * Tailwind v4 turns each token into a utility: --color-brand -> bg-brand / text-brand.
+ *
+ * Dark theme: deep neutral page, slightly raised surfaces, bright blue accent.
  */
 @theme {
-  --color-page: #f5f5f7;
-  --color-surface: #ffffff;
-  --color-ink: #111111;
-  --color-ink-secondary: #6b7280;
-  --color-ink-tertiary: #9ca3af;
-  --color-line: #e5e7eb;
-  --color-line-subtle: #f0f0f2;
-  --color-brand: #0055ff;
-  --color-brand-soft: #eff4ff;
-  --color-brand-hover: #0044cc;
+  --color-page: #0b0d11;
+  --color-surface: rgba(20, 23, 29, 0.65);
+  --color-surface-raised: rgba(26, 30, 38, 0.7);
+  --color-ground: #0f1217;
+  --color-ink: #f3f4f6;
+  --color-ink-secondary: #a1a8b4;
+  --color-ink-tertiary: #6f7885;
+  --color-line: rgba(38, 44, 54, 0.5);
+  --color-line-subtle: #1e232b;
+  --color-brand: #3b82f6;
+  --color-brand-soft: #16233b;
+  --color-brand-hover: #60a5fa;
 
-  --color-ok: #008a17;
-  --color-warn: #b45309;
-  --color-danger: #dc2626;
+  --color-ok: #22c55e;
+  --color-warn: #f59e0b;
+  --color-danger: #f87171;
 
-  /* Chart series — validated categorical palette */
-  --color-series-1: #257de0;
-  --color-series-2: #f47230;
-  --color-series-3: #00b894;
-  --color-series-4: #f2a600;
-  --color-series-5: #ee7fac;
-  --color-series-6: #6a4ce2;
+  /* Chart series — blue/yellow palette, tuned for a dark surface */
+  --color-series-1: #4F7DF3;
+  --color-series-2: #FBBF24;
+  --color-series-3: #2DD4BF;
+  --color-series-4: #F87171;
+  --color-series-5: #A78BFA;
+  --color-series-6: #FB923C;
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
@@ -39,6 +43,6 @@
   --radius-card: 10px;
   --radius-pill: 9999px;
 
-  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.03);
-  --shadow-elevated: 0 4px 12px 0 rgb(0 0 0 / 0.06), 0 1px 3px 0 rgb(0 0 0 / 0.04);
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.4), 0 8px 24px -18px rgb(0 0 0 / 0.8);
+  --shadow-elevated: 0 12px 32px -16px rgb(0 0 0 / 0.7), 0 2px 6px -2px rgb(0 0 0 / 0.5);
 }

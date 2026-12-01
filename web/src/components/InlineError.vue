@@ -8,7 +8,7 @@ const emit = defineEmits<{ retry: [] }>()
 <template>
   <div
     role="alert"
-    class="flex flex-col items-start gap-3 rounded-card border border-red-200 bg-red-50 p-4 text-sm text-danger sm:flex-row sm:items-center sm:justify-between"
+    class="flex flex-col items-start gap-3 rounded-card border border-danger/20 bg-danger/10 p-4 text-sm text-danger sm:flex-row sm:items-center sm:justify-between"
   >
     <p class="flex items-start gap-2">
       <AlertCircle :size="18" class="mt-0.5 shrink-0" aria-hidden="true" />

@@ -167,7 +167,7 @@ public sealed record DashboardTotals(
     MetricSet Previous,
     IReadOnlyDictionary<string, decimal?> Change);
 
-public sealed record TrendPoint(DateOnly Date, decimal Spend, decimal Revenue);
+public sealed record TrendPoint(DateOnly Date, decimal Spend, decimal Revenue, int Impressions, int Clicks, int Conversions);
 
 public sealed record ChannelRow(
     string Channel,
@@ -193,6 +193,13 @@ public sealed record CampaignRow(
 
 public sealed record AttributionStatusDto(string Model, DateTime? CalculatedAt, bool Stale);
 
+public sealed record SpendBucketDto(
+    string Label,
+    decimal Min,
+    decimal Max,
+    int CampaignCount,
+    decimal TotalSpend);
+
 public sealed record DashboardResponse(
     DateOnly From,
     DateOnly To,
@@ -204,6 +211,7 @@ public sealed record DashboardResponse(
     IReadOnlyList<TrendPoint> Trend,
     IReadOnlyList<ChannelRow> Channels,
     IReadOnlyList<CampaignRow> TopCampaigns,
+    IReadOnlyList<SpendBucketDto> SpendBuckets,
     AttributionStatusDto Attribution);
 
 public sealed record CampaignPerformanceDto(

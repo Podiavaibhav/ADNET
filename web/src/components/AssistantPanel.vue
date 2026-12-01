@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 
 import { request } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
+import LatticeLoader from '@/components/LatticeLoader.vue'
 import { useUiStore } from '@/stores/ui'
 import type { AssistantReply } from '@/types'
 
@@ -220,7 +221,7 @@ watch(
         </div>
       </template>
 
-      <p v-if="busy" class="text-xs text-ink-secondary" role="status">Thinking…</p>
+      <LatticeLoader v-if="busy" status="working" label="Thinking" />
       <p v-if="error" role="alert" class="text-xs text-danger">{{ error }}</p>
     </div>
 

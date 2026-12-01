@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BadgeIndianRupee, Coins, Target, TrendingUp } from 'lucide-vue-next'
+import { BadgeIndianRupee, Coins, Eye, Target, TrendingUp } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -12,12 +12,15 @@ import { api, query } from '@/lib/api'
 import { count, date, daysAgoUtc, money, percent, ratio, todayUtc } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import type { Advertiser, BudgetSuggestion, Dashboard } from '@/types'
+import type { Advertiser, BudgetSuggestion, Dashboard, FailedEvent, Paged } from '@/types'
 
-const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#6a4ce2']
-const INK_SECONDARY = '#6b7280'
-const INK_TERTIARY = '#9ca3af'
-const LINE_COLOR = '#e5e7eb'
+const SERIES = ['#4F7DF3', '#FBBF24', '#2DD4BF', '#F87171', '#A78BFA', '#FB923C']
+const INK_SECONDARY = '#a1a8b4'
+const INK_TERTIARY = '#6f7885'
+const LINE_COLOR = '#262c36'
+const TOOLTIP_BG = '#14171d'
+const TOOLTIP_BORDER = '#262c36'
+const TOOLTIP_TEXT = '#f3f4f6'
 
 const auth = useAuthStore()
 const ui = useUiStore()
@@ -100,7 +103,7 @@ const aggregatedTrend = computed<AggregatedPoint[]>(() => {
 })
 
 const filters = reactive({
-  from: daysAgoUtc(29),
+  from: daysAgoUtc(89),
   to: todayUtc(),
   advertiserId: '',
   channel: '',
@@ -109,7 +112,7 @@ const filters = reactive({
 
 function syncFromQuery() {
   const q = route.query
-  filters.from = typeof q.from === 'string' ? q.from : daysAgoUtc(29)
+  filters.from = typeof q.from === 'string' ? q.from : daysAgoUtc(89)
   filters.to = typeof q.to === 'string' ? q.to : todayUtc()
   filters.advertiserId = typeof q.advertiserId === 'string' ? q.advertiserId : ''
   filters.channel = typeof q.channel === 'string' ? q.channel : ''
@@ -146,6 +149,20 @@ async function load() {
         `/budget-suggestions${query({ advertiserId: suggestionsFor, model: filters.model })}`,
       )
     }
+
+    if (!auth.isViewer) {
+      try {
+        const failures = await api.get<Paged<FailedEvent>>(`/failed-events${query({ page: 1, pageSize: 1 })}`)
+        failedCount.value = failures.total
+        failedCountBlocked.value = false
+      } catch {
+        failedCount.value = null
+        failedCountBlocked.value = true
+      }
+    } else {
+      failedCount.value = null
+      failedCountBlocked.value = true
+    }
   } catch (caught) {
     if (id === requestId) {
       error.value = caught instanceof Error ? caught.message : 'Could not load the dashboard.'
@@ -156,6 +173,7 @@ async function load() {
 }
 
 function applyFilters() {
+  ui.filtersOpen = false
   void router.replace({
     query: {
       from: filters.from,
@@ -173,13 +191,86 @@ const hasData = computed(
   () => (totals.value?.impressions ?? 0) > 0 || (totals.value?.spend ?? 0) > 0,
 )
 
+const seriesVisible = reactive({ spend: true, revenue: true })
+
+const spendSparkData = computed(() => aggregatedTrend.value.map((p) => p.spend))
+const revenueSparkData = computed(() => aggregatedTrend.value.map((p) => p.revenue))
+const roasSparkData = computed(() => {
+  return aggregatedTrend.value.map((p) => (p.spend > 0 ? p.revenue / p.spend : 0))
+})
+const conversionsSparkData = computed(() => {
+  const points = data.value?.trend ?? []
+  if (trendGranularity.value === 'daily') return points.map((p) => p.conversions)
+  const map = new Map<string, number>()
+  const order: string[] = []
+  for (const p of points) {
+    const key = bucketKey(p.date, trendGranularity.value)
+    map.set(key, (map.get(key) ?? 0) + p.conversions)
+    if (!order.includes(key)) order.push(key)
+  }
+  return order.map((k) => map.get(k)!)
+})
+const clicksSparkData = computed(() => {
+  const points = data.value?.trend ?? []
+  if (trendGranularity.value === 'daily') return points.map((p) => p.clicks)
+  const map = new Map<string, number>()
+  const order: string[] = []
+  for (const p of points) {
+    const key = bucketKey(p.date, trendGranularity.value)
+    map.set(key, (map.get(key) ?? 0) + p.clicks)
+    if (!order.includes(key)) order.push(key)
+  }
+  return order.map((k) => map.get(k)!)
+})
+
+type SortKey = 'spend' | 'revenue' | 'roas'
+const sortKey = ref<SortKey>('spend')
+const sortDir = ref<'asc' | 'desc'>('desc')
+
+function setSort(key: SortKey) {
+  if (sortKey.value === key) {
+    sortDir.value = sortDir.value === 'desc' ? 'asc' : 'desc'
+  } else {
+    sortKey.value = key
+    sortDir.value = 'desc'
+  }
+}
+
+const sortedCampaigns = computed(() => {
+  const rows = [...(data.value?.topCampaigns ?? [])]
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  const value = (row: (typeof rows)[number]) => {
+    if (sortKey.value === 'spend') return row.spent
+    if (sortKey.value === 'revenue') return row.revenue
+    return row.roas ?? -1
+  }
+  return rows.sort((a, b) => (value(a) - value(b)) * dir)
+})
+
+type RoasTag = 'high' | 'low' | 'normal'
+function roasTag(row: { roas: number | null }): RoasTag {
+  if (row.roas === null || row.roas === undefined) return 'normal'
+  if (row.roas >= 2) return 'high'
+  if (row.roas < 1) return 'low'
+  return 'normal'
+}
+
+const failedCount = ref<number | null>(null)
+const failedCountBlocked = ref(false)
+
+const spendTotal = computed(() =>
+  (data.value?.channels ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0),
+)
+
+// --- Chart options ---
+
 const trendOption = computed(() => ({
   grid: { left: 8, right: 8, top: 36, bottom: 8, containLabel: true },
   tooltip: {
     trigger: 'axis',
-    backgroundColor: '#fff',
-    borderColor: LINE_COLOR,
-    textStyle: { color: '#111', fontSize: 12 },
+    backgroundColor: TOOLTIP_BG,
+    borderColor: TOOLTIP_BORDER,
+    textStyle: { color: TOOLTIP_TEXT, fontSize: 12 },
     valueFormatter: (value: number) => money(Number(value)),
   },
   legend: { top: 0, textStyle: { color: INK_SECONDARY, fontSize: 11 }, itemWidth: 12, itemHeight: 2 },
@@ -197,28 +288,34 @@ const trendOption = computed(() => ({
     axisLine: { show: false },
     axisTick: { show: false },
   },
-  series: [
-    {
-      name: 'Spend',
-      type: 'line',
-      smooth: true,
-      showSymbol: false,
-      data: aggregatedTrend.value.map((p) => p.spend),
-      lineStyle: { color: SERIES[0], width: 2 },
-      itemStyle: { color: SERIES[0] },
-      areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(37,125,224,0.12)' }, { offset: 1, color: 'rgba(37,125,224,0)' }] } },
-    },
-    {
-      name: 'Revenue',
-      type: 'line',
-      smooth: true,
-      showSymbol: false,
-      data: aggregatedTrend.value.map((p) => p.revenue),
-      lineStyle: { color: SERIES[2], width: 2 },
-      itemStyle: { color: SERIES[2] },
-      areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(0,184,148,0.12)' }, { offset: 1, color: 'rgba(0,184,148,0)' }] } },
-    },
-  ],
+  series: (
+    [
+      seriesVisible.spend
+        ? {
+            name: 'Spend',
+            type: 'line',
+            smooth: true,
+            showSymbol: false,
+            data: aggregatedTrend.value.map((p) => p.spend),
+            lineStyle: { color: SERIES[0], width: 2 },
+            itemStyle: { color: SERIES[0] },
+            areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(79,125,243,0.15)' }, { offset: 1, color: 'rgba(79,125,243,0)' }] } },
+          }
+        : null,
+      seriesVisible.revenue
+        ? {
+            name: 'Revenue',
+            type: 'line',
+            smooth: true,
+            showSymbol: false,
+            data: aggregatedTrend.value.map((p) => p.revenue),
+            lineStyle: { color: SERIES[1], width: 2 },
+            itemStyle: { color: SERIES[1] },
+            areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(251,191,36,0.12)' }, { offset: 1, color: 'rgba(251,191,36,0)' }] } },
+          }
+        : null,
+    ].filter((s) => s !== null) as any
+  ),
 }))
 
 const channelSpendPieOption = computed(() => {
@@ -226,21 +323,26 @@ const channelSpendPieOption = computed(() => {
   return {
     tooltip: {
       trigger: 'item',
-      backgroundColor: '#fff',
-      borderColor: LINE_COLOR,
-      textStyle: { color: '#111', fontSize: 12 },
+      backgroundColor: TOOLTIP_BG,
+      borderColor: TOOLTIP_BORDER,
+      textStyle: { color: TOOLTIP_TEXT, fontSize: 12 },
       formatter: (params: { name: string; value: number; percent: number }) =>
         `${params.name}<br/>Spend: ${money(params.value)}<br/>Share: ${params.percent.toFixed(1)}%`,
     },
-    legend: { show: false },
+    legend: {
+      bottom: 0,
+      textStyle: { color: INK_SECONDARY, fontSize: 11 },
+      itemWidth: 10,
+      itemHeight: 10,
+      icon: 'circle',
+    },
     series: [{
       type: 'pie',
-      radius: ['48%', '72%'],
-      center: ['50%', '50%'],
+      radius: ['52%', '78%'],
+      center: ['50%', '45%'],
       avoidLabelOverlap: true,
-      itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
-      label: { show: true, fontSize: 10, color: INK_SECONDARY, formatter: '{b}\n{d}%' },
-      labelLine: { length: 10, length2: 8 },
+      itemStyle: { borderColor: TOOLTIP_BG, borderWidth: 2, borderRadius: 4 },
+      label: { show: false },
       data: channels.map((row, i) => ({
         name: row.channel,
         value: row.spend ?? 0,
@@ -250,65 +352,137 @@ const channelSpendPieOption = computed(() => {
   }
 })
 
-const channelRoasOption = computed(() => ({
-  grid: { left: 8, right: 8, top: 8, bottom: 8, containLabel: true },
-  tooltip: {
-    trigger: 'axis',
-    backgroundColor: '#fff',
-    borderColor: LINE_COLOR,
-    textStyle: { color: '#111', fontSize: 12 },
-    valueFormatter: (value: number) => ratio(Number(value)),
-  },
-  xAxis: {
-    type: 'category',
-    data: (data.value?.channels ?? []).map((row) => row.channel),
-    axisLabel: { color: INK_SECONDARY, fontSize: 10 },
-    axisLine: { lineStyle: { color: LINE_COLOR } },
-    axisTick: { show: false },
-  },
-  yAxis: {
-    type: 'value',
-    axisLabel: { color: INK_TERTIARY, fontSize: 10 },
-    splitLine: { lineStyle: { color: LINE_COLOR, type: 'dashed' } },
-    axisLine: { show: false },
-    axisTick: { show: false },
-  },
-  series: [{
-    name: 'ROAS',
-    type: 'bar',
-    data: (data.value?.channels ?? []).map((row, i) => ({
-      value: row.roas ?? 0,
-      itemStyle: { color: SERIES[i % SERIES.length], borderRadius: [4, 4, 0, 0] },
-    })),
-    barMaxWidth: 36,
-  }],
-}))
+const channelRoasOption = computed(() => {
+  const sorted = [...(data.value?.channels ?? [])].sort((a, b) => (b.roas ?? -1) - (a.roas ?? -1))
+  return {
+    grid: { left: 8, right: 40, top: 8, bottom: 8, containLabel: true },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      backgroundColor: TOOLTIP_BG,
+      borderColor: TOOLTIP_BORDER,
+      textStyle: { color: TOOLTIP_TEXT, fontSize: 12 },
+      valueFormatter: (value: number) => ratio(Number(value)),
+    },
+    xAxis: {
+      type: 'value',
+      axisLabel: { color: INK_TERTIARY, fontSize: 10, formatter: (value: number) => `${value.toFixed(1)}×` },
+      splitLine: { lineStyle: { color: LINE_COLOR, type: 'dashed' } },
+      axisLine: { show: false },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'category',
+      data: sorted.map((row) => row.channel),
+      axisLabel: { color: INK_SECONDARY, fontSize: 10 },
+      axisLine: { lineStyle: { color: LINE_COLOR } },
+      axisTick: { show: false },
+    },
+    series: [{
+      name: 'ROAS',
+      type: 'bar',
+      data: sorted.map((row) => ({
+        value: row.roas ?? 0,
+        itemStyle: {
+          color: (row.roas ?? 0) >= 1 ? SERIES[2] : SERIES[3],
+          borderRadius: [0, 4, 4, 0],
+        },
+      })),
+      barMaxWidth: 22,
+      label: { show: true, position: 'right', color: INK_SECONDARY, fontSize: 10, formatter: (p: { value: number }) => ratio(Number(p.value)) },
+    }],
+  }
+})
 
-const channelConversionsPieOption = computed(() => {
+const channelRadarOption = computed(() => {
   const channels = data.value?.channels ?? []
+  const indicators = channels.map((row) => ({
+    name: row.channel,
+    max: Math.max(...channels.map((c) => Math.max(c.conversions ?? 0, c.clicks ?? 0, 1))) * 1.2,
+  }))
   return {
     tooltip: {
-      trigger: 'item',
-      backgroundColor: '#fff',
-      borderColor: LINE_COLOR,
-      textStyle: { color: '#111', fontSize: 12 },
-      formatter: (params: { name: string; value: number; percent: number }) =>
-        `${params.name}<br/>Conversions: ${count(params.value)}<br/>Share: ${params.percent.toFixed(1)}%`,
+      backgroundColor: TOOLTIP_BG,
+      borderColor: TOOLTIP_BORDER,
+      textStyle: { color: TOOLTIP_TEXT, fontSize: 12 },
     },
-    legend: { show: false },
+    legend: { bottom: 0, textStyle: { color: INK_SECONDARY, fontSize: 10 }, itemWidth: 10, itemHeight: 10, icon: 'circle' },
+    radar: {
+      indicator: indicators,
+      shape: 'polygon',
+      splitNumber: 4,
+      axisName: { color: INK_SECONDARY, fontSize: 10 },
+      splitLine: { lineStyle: { color: LINE_COLOR } },
+      splitArea: { show: false },
+      axisLine: { lineStyle: { color: LINE_COLOR } },
+    },
     series: [{
-      type: 'pie',
-      radius: ['48%', '72%'],
-      center: ['50%', '50%'],
-      avoidLabelOverlap: true,
-      itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 4 },
-      label: { show: true, fontSize: 10, color: INK_SECONDARY, formatter: '{b}\n{d}%' },
-      labelLine: { length: 10, length2: 8 },
+      type: 'radar',
+      data: [
+        {
+          name: 'Conversions',
+          value: channels.map((row) => row.conversions ?? 0),
+          lineStyle: { color: SERIES[0], width: 2 },
+          itemStyle: { color: SERIES[0] },
+          areaStyle: { color: `${SERIES[0]}22` },
+        },
+        {
+          name: 'Clicks',
+          value: channels.map((row) => row.clicks ?? 0),
+          lineStyle: { color: SERIES[1], width: 2 },
+          itemStyle: { color: SERIES[1] },
+          areaStyle: { color: `${SERIES[1]}22` },
+        },
+      ],
+    }],
+  }
+})
+
+const publisherScatterOption = computed(() => {
+  const channels = data.value?.channels ?? []
+  const maxRoas = Math.max(...channels.map((c) => c.roas ?? 0), 1)
+  return {
+    grid: { left: 12, right: 12, top: 12, bottom: 8, containLabel: true },
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: TOOLTIP_BG,
+      borderColor: TOOLTIP_BORDER,
+      textStyle: { color: TOOLTIP_TEXT, fontSize: 12 },
+      formatter: (params: any) => {
+        const d = params.data?.value ?? params.value ?? params.data
+        return `${d[3]}<br/>Spend: ${money(d[0])}<br/>Revenue: ${money(d[1])}<br/>ROAS: ${ratio(d[2])}`
+      },
+    },
+    xAxis: {
+      name: 'Spend',
+      nameTextStyle: { color: INK_TERTIARY, fontSize: 10 },
+      axisLabel: { color: INK_TERTIARY, fontSize: 10, formatter: (v: number) => `₹${(v / 1000).toFixed(0)}k` },
+      splitLine: { lineStyle: { color: LINE_COLOR, type: 'dashed' } },
+      axisLine: { lineStyle: { color: LINE_COLOR } },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      name: 'Revenue',
+      nameTextStyle: { color: INK_TERTIARY, fontSize: 10 },
+      axisLabel: { color: INK_TERTIARY, fontSize: 10, formatter: (v: number) => `₹${(v / 1000).toFixed(0)}k` },
+      splitLine: { lineStyle: { color: LINE_COLOR, type: 'dashed' } },
+      axisLine: { show: false },
+      axisTick: { show: false },
+    },
+    series: [{
+      type: 'scatter',
+      symbolSize: (val: number[]) => Math.max(14, (val[2] / maxRoas) * 40),
       data: channels.map((row, i) => ({
-        name: row.channel,
-        value: row.conversions ?? 0,
-        itemStyle: { color: SERIES[i % SERIES.length] },
+        value: [row.spend ?? 0, row.revenue ?? 0, row.roas ?? 0, row.channel],
+        itemStyle: { color: SERIES[i % SERIES.length], shadowBlur: 6, shadowColor: `${SERIES[i % SERIES.length]}44` },
       })),
+      label: {
+        show: true,
+        position: 'right',
+        color: INK_SECONDARY,
+        fontSize: 10,
+        formatter: (p: { data: { value: (string | number)[] } }) => String(p.data.value[3]),
+      },
     }],
   }
 })
@@ -358,135 +532,152 @@ watch(
 
 <template>
   <section class="space-y-5">
-    <!-- Filter bar -->
-    <div class="rounded-card border border-line bg-surface p-3">
-      <form
-        class="flex flex-wrap items-end gap-3"
-        @submit.prevent="applyFilters"
-      >
-        <div v-if="!auth.isViewer" class="min-w-[10rem]">
-          <label for="advertiser" class="block text-micro font-medium text-ink-tertiary">Advertiser</label>
-          <select
-            id="advertiser"
-            v-model="filters.advertiserId"
-            class="mt-1 w-full rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
-            @change="applyFilters"
-          >
-            <option value="">All advertisers</option>
-            <option v-for="advertiser in advertisers" :key="advertiser.id" :value="advertiser.id">
-              {{ advertiser.name }}
-            </option>
-          </select>
-        </div>
+    <!-- Collapsible filter bar (toggled by header search button) -->
+    <Transition
+      enter-active-class="transition-all duration-200 ease-out"
+      enter-from-class="opacity-0 -translate-y-2 max-h-0"
+      enter-to-class="opacity-100 translate-y-0 max-h-[200px]"
+      leave-active-class="transition-all duration-150 ease-in"
+      leave-from-class="opacity-100 translate-y-0 max-h-[200px]"
+      leave-to-class="opacity-0 -translate-y-2 max-h-0"
+    >
+      <div v-if="ui.filtersOpen" class="overflow-hidden rounded-card border border-line bg-surface p-3">
+        <form
+          class="flex flex-wrap items-end gap-3"
+          @submit.prevent="applyFilters"
+        >
+          <div v-if="!auth.isViewer" class="min-w-[10rem]">
+            <label for="advertiser" class="block text-micro font-medium text-ink-tertiary">Advertiser</label>
+            <select
+              id="advertiser"
+              v-model="filters.advertiserId"
+              class="mt-1 w-full rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
+              @change="applyFilters"
+            >
+              <option value="">All advertisers</option>
+              <option v-for="advertiser in advertisers" :key="advertiser.id" :value="advertiser.id">
+                {{ advertiser.name }}
+              </option>
+            </select>
+          </div>
 
-        <div>
-          <label for="from" class="block text-micro font-medium text-ink-tertiary">From</label>
-          <input
-            id="from"
-            v-model="filters.from"
-            type="date"
-            class="mt-1 rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
-            @change="applyFilters"
-          />
-        </div>
-        <div>
-          <label for="to" class="block text-micro font-medium text-ink-tertiary">To</label>
-          <input
-            id="to"
-            v-model="filters.to"
-            type="date"
-            class="mt-1 rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
-            @change="applyFilters"
-          />
-        </div>
+          <div>
+            <label for="from" class="block text-micro font-medium text-ink-tertiary">From</label>
+            <input
+              id="from"
+              v-model="filters.from"
+              type="date"
+              class="mt-1 rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
+              @change="applyFilters"
+            />
+          </div>
+          <div>
+            <label for="to" class="block text-micro font-medium text-ink-tertiary">To</label>
+            <input
+              id="to"
+              v-model="filters.to"
+              type="date"
+              class="mt-1 rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
+              @change="applyFilters"
+            />
+          </div>
 
-        <div>
-          <label for="channel" class="block text-micro font-medium text-ink-tertiary">Channel</label>
-          <select
-            id="channel"
-            v-model="filters.channel"
-            class="mt-1 rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
-            @change="applyFilters"
-          >
-            <option value="">All channels</option>
-            <option v-for="channel in ['Search', 'Social', 'Display', 'Video']" :key="channel" :value="channel">
-              {{ channel }}
-            </option>
-          </select>
-        </div>
+          <div>
+            <label for="channel" class="block text-micro font-medium text-ink-tertiary">Channel</label>
+            <select
+              id="channel"
+              v-model="filters.channel"
+              class="mt-1 rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
+              @change="applyFilters"
+            >
+              <option value="">All channels</option>
+              <option v-for="channel in ['Search', 'Social', 'Display', 'Video']" :key="channel" :value="channel">
+                {{ channel }}
+              </option>
+            </select>
+          </div>
 
-        <div>
-          <label for="model" class="block text-micro font-medium text-ink-tertiary">Attribution</label>
-          <select
-            id="model"
-            v-model="filters.model"
-            class="mt-1 rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
-            @change="applyFilters"
-          >
-            <option value="last-touch">Last-touch</option>
-            <option value="first-touch">First-touch</option>
-            <option value="linear">Linear</option>
-          </select>
-        </div>
-
-        <p class="text-micro text-ink-tertiary lg:ml-auto">
-          UTC dates · ROAS = revenue ÷ spend
-        </p>
-      </form>
-    </div>
+          <div>
+            <label for="model" class="block text-micro font-medium text-ink-tertiary">Attribution</label>
+            <select
+              id="model"
+              v-model="filters.model"
+              class="mt-1 rounded-[6px] border border-line bg-page px-2.5 py-1.5 text-body"
+              @change="applyFilters"
+            >
+              <option value="last-touch">Last-touch</option>
+              <option value="first-touch">First-touch</option>
+              <option value="linear">Linear</option>
+            </select>
+          </div>
+        </form>
+      </div>
+    </Transition>
 
     <InlineError v-if="error" :message="error" @retry="load" />
 
     <!-- Loading skeleton -->
-    <div v-if="loading && !data" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <div v-for="index in 4" :key="index" class="h-[108px] animate-pulse rounded-card border border-line bg-surface" />
+    <div v-if="loading && !data" class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div v-for="index in 5" :key="index" class="h-[120px] animate-pulse rounded-card border border-line bg-surface" />
     </div>
 
     <template v-if="data">
-      <!-- KPI Cards -->
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricCard label="Spend" :value="money(totals?.spend)" :change="changes.spend" :icon="Coins" />
-        <MetricCard
-          label="Revenue"
-          :value="money(totals?.revenue)"
-          :change="changes.revenue"
-          :icon="BadgeIndianRupee"
-          :detail="`Attributed · ${data.model}`"
-        />
-        <MetricCard label="ROAS" :value="ratio(totals?.roas)" :change="changes.roas" :icon="TrendingUp" />
-        <MetricCard
-          label="Conversions"
-          :value="count(totals?.conversions)"
-          :change="changes.conversions"
-          :icon="Target"
-        />
-      </div>
-
-      <!-- Secondary metrics strip -->
-      <div class="grid grid-cols-3 gap-3 lg:grid-cols-6">
-        <div class="rounded-card border border-line bg-surface px-3 py-3">
-          <p class="text-micro text-ink-tertiary">Impressions</p>
-          <p class="mt-1 text-section font-semibold tabular">{{ count(totals?.impressions) }}</p>
+      <!-- 5 Metric cards with sparklines -->
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div class="rounded-card border border-line bg-surface p-4 shadow-card" v-gsap-hover>
+          <MetricCard
+            label="Spend"
+            :value="money(totals?.spend)"
+            :change="changes.spend"
+            :icon="Coins"
+            detail="Total media cost"
+            accent="#4F7DF3"
+            :sparkData="spendSparkData"
+          />
         </div>
-        <div class="rounded-card border border-line bg-surface px-3 py-3">
-          <p class="text-micro text-ink-tertiary">Clicks</p>
-          <p class="mt-1 text-section font-semibold tabular">{{ count(totals?.clicks) }}</p>
+        <div class="rounded-card border border-line bg-surface p-4 shadow-card" v-gsap-hover>
+          <MetricCard
+            label="Revenue"
+            :value="money(totals?.revenue)"
+            :change="changes.revenue"
+            :icon="BadgeIndianRupee"
+            detail="Attributed publisher revenue"
+            accent="#FBBF24"
+            :sparkData="revenueSparkData"
+          />
         </div>
-        <div class="rounded-card border border-line bg-surface px-3 py-3">
-          <p class="text-micro text-ink-tertiary" title="CTR = clicks ÷ impressions">CTR</p>
-          <p class="mt-1 text-section font-semibold tabular">{{ percent(totals?.ctr) }}</p>
+        <div class="rounded-card border border-line bg-surface p-4 shadow-card" v-gsap-hover>
+          <MetricCard
+            label="ROAS"
+            :value="ratio(totals?.roas)"
+            :change="changes.roas"
+            :icon="TrendingUp"
+            detail="Revenue ÷ spend"
+            accent="#2DD4BF"
+            :sparkData="roasSparkData"
+          />
         </div>
-        <div class="rounded-card border border-line bg-surface px-3 py-3">
-          <p class="text-micro text-ink-tertiary" title="CPC = spend ÷ clicks">CPC</p>
-          <p class="mt-1 text-section font-semibold tabular">{{ money(totals?.cpc, true) }}</p>
+        <div class="rounded-card border border-line bg-surface p-4 shadow-card" v-gsap-hover>
+          <MetricCard
+            label="Conversions"
+            :value="count(totals?.conversions)"
+            :change="changes.conversions"
+            :icon="Target"
+            detail="Publisher-reported"
+            accent="#A78BFA"
+            :sparkData="conversionsSparkData"
+          />
         </div>
-        <div class="rounded-card border border-line bg-surface px-3 py-3">
-          <p class="text-micro text-ink-tertiary" title="CPA = spend ÷ attributed conversions">CPA</p>
-          <p class="mt-1 text-section font-semibold tabular">{{ money(totals?.cpa, true) }}</p>
-        </div>
-        <div class="rounded-card border border-line bg-surface px-3 py-3">
-          <p class="text-micro text-ink-tertiary" title="ROI = (revenue − spend) ÷ spend">ROI</p>
-          <p class="mt-1 text-section font-semibold tabular">{{ percent(totals?.roi) }}</p>
+        <div class="rounded-card border border-line bg-surface p-4 shadow-card" v-gsap-hover>
+          <MetricCard
+            label="Clicks"
+            :value="count(totals?.clicks)"
+            :change="changes.clicks"
+            :icon="Eye"
+            detail="Outbound clicks"
+            accent="#2DD4BF"
+            :sparkData="clicksSparkData"
+          />
         </div>
       </div>
 
@@ -497,50 +688,86 @@ watch(
       />
 
       <template v-if="hasData">
-        <!-- Spend & Revenue Trend (full width) -->
-        <div class="rounded-card border border-line bg-surface p-4">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-semibold">Spend & Revenue Trend</h2>
-            <div class="flex gap-1 rounded-full border border-line bg-ground p-0.5">
-              <button
-                v-for="g in (['daily', 'weekly', 'monthly', 'quarterly', 'yearly'] as const)"
-                :key="g"
-                class="rounded-full px-2.5 py-0.5 text-micro font-medium capitalize transition-colors"
-                :class="trendGranularity === g ? 'bg-brand text-white shadow-sm' : 'text-ink-secondary hover:text-ink'"
-                @click="trendGranularity = g"
-              >{{ g }}</button>
+        <!-- Spend & Revenue Trend (large) + Publisher Share (donut) -->
+        <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <div class="rounded-card border border-line bg-surface p-4 xl:col-span-2" v-gsap-hover>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold">Spend and revenue</h2>
+                <p class="text-micro text-ink-tertiary">Daily totals across the selected range</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="rounded-full border px-2.5 py-0.5 text-micro font-medium transition-colors"
+                  :class="seriesVisible.spend ? 'border-[#4F7DF3]/50 bg-[#4F7DF3]/15 text-[#4F7DF3]' : 'border-line text-ink-tertiary hover:text-ink'"
+                  @click="seriesVisible.spend = !seriesVisible.spend"
+                >Spend</button>
+                <button
+                  type="button"
+                  class="rounded-full border px-2.5 py-0.5 text-micro font-medium transition-colors"
+                  :class="seriesVisible.revenue ? 'border-[#FBBF24]/50 bg-[#FBBF24]/15 text-[#FBBF24]' : 'border-line text-ink-tertiary hover:text-ink'"
+                  @click="seriesVisible.revenue = !seriesVisible.revenue"
+                >Revenue</button>
+                <div class="flex gap-1 rounded-full border border-line bg-ground p-0.5">
+                  <button
+                    v-for="g in (['daily', 'weekly', 'monthly', 'quarterly', 'yearly'] as const)"
+                    :key="g"
+                    class="rounded-full px-2.5 py-0.5 text-micro font-medium capitalize transition-colors"
+                    :class="trendGranularity === g ? 'bg-brand text-white shadow-sm' : 'text-ink-secondary hover:text-ink'"
+                    @click="trendGranularity = g"
+                  >{{ g }}</button>
+                </div>
+              </div>
+            </div>
+            <EChart :option="trendOption" :height="280" :summary="summary" />
+          </div>
+
+          <!-- Publisher share donut -->
+          <div class="rounded-card border border-line bg-surface p-4" v-gsap-hover>
+            <h2 class="text-sm font-semibold">Publisher share</h2>
+            <p class="text-micro text-ink-tertiary">Spend distribution</p>
+            <div class="relative">
+              <EChart
+                :option="channelSpendPieOption"
+                :height="240"
+                :summary="`Spend distribution: ${data.channels.map((r) => `${r.channel} ${money(r.spend)}`).join(', ')}`"
+              />
+              <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" style="top: -24px">
+                <span class="text-[1.5rem] font-bold tabular">{{ money(spendTotal) }}</span>
+                <span class="text-[10px] font-semibold uppercase tracking-widest text-ink-tertiary">Total Spend</span>
+              </div>
             </div>
           </div>
-          <EChart :option="trendOption" :height="280" :summary="summary" />
         </div>
 
-        <!-- Channel breakdown: 3-column grid -->
+        <!-- ROAS by Channel + Conversions by Channel + Publisher Performance -->
         <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <div class="rounded-card border border-line bg-surface p-4">
-            <h2 class="text-sm font-semibold">Spend by Channel</h2>
-            <p class="text-micro text-ink-tertiary">Share of total spend</p>
-            <EChart
-              :option="channelSpendPieOption"
-              :height="220"
-              :summary="`Spend distribution: ${data.channels.map((r) => `${r.channel} ${money(r.spend)}`).join(', ')}`"
-            />
-          </div>
-          <div class="rounded-card border border-line bg-surface p-4">
+          <div class="rounded-card border border-line bg-surface p-4" v-gsap-hover>
             <h2 class="text-sm font-semibold">ROAS by Channel</h2>
-            <p class="text-micro text-ink-tertiary">{{ data.model }}</p>
+            <p class="text-micro text-ink-tertiary">Highest to lowest · {{ data.model }}</p>
             <EChart
               :option="channelRoasOption"
               :height="220"
-              :summary="`ROAS by channel: ${data.channels.map((r) => `${r.channel} ${ratio(r.roas)}`).join(', ')}`"
+              :summary="`ROAS by channel: ${[...data.channels].sort((a, b) => (b.roas ?? -1) - (a.roas ?? -1)).map((r) => `${r.channel} ${ratio(r.roas)}`).join(', ')}`"
             />
           </div>
-          <div class="rounded-card border border-line bg-surface p-4">
-            <h2 class="text-sm font-semibold">Conversions by Channel</h2>
-            <p class="text-micro text-ink-tertiary">Attributed conversions</p>
+          <div class="rounded-card border border-line bg-surface p-4" v-gsap-hover>
+            <h2 class="text-sm font-semibold">Channel Radar</h2>
+            <p class="text-micro text-ink-tertiary">Conversions & clicks · {{ data.model }}</p>
             <EChart
-              :option="channelConversionsPieOption"
+              :option="channelRadarOption"
               :height="220"
-              :summary="`Conversions: ${data.channels.map((r) => `${r.channel} ${count(r.conversions)}`).join(', ')}`"
+              :summary="`Channel radar: ${data.channels.map((r) => `${r.channel} ${count(r.conversions)} conv, ${count(r.clicks)} clicks`).join(', ')}`"
+            />
+          </div>
+          <div class="rounded-card border border-line bg-surface p-4" v-gsap-hover>
+            <h2 class="text-sm font-semibold">Spend vs Revenue</h2>
+            <p class="text-micro text-ink-tertiary">Bubble size = ROAS</p>
+            <EChart
+              :option="publisherScatterOption"
+              :height="220"
+              :summary="`Publisher scatter: ${data.channels.map((r) => `${r.channel}: spend ${money(r.spend)}, revenue ${money(r.revenue)}`).join(', ')}`"
             />
           </div>
         </div>
@@ -594,20 +821,33 @@ watch(
             </RouterLink>
           </div>
           <div class="overflow-x-auto">
-            <table class="w-full min-w-[720px] text-left text-body">
+            <table class="w-full min-w-[780px] text-left text-body">
               <thead class="border-b border-line bg-page text-micro uppercase tracking-wide text-ink-tertiary">
                 <tr>
                   <th class="px-4 py-2 font-medium">Campaign</th>
                   <th class="px-4 py-2 font-medium">Channel</th>
                   <th class="px-4 py-2 font-medium">Status</th>
-                  <th class="px-4 py-2 font-medium">Budget used</th>
-                  <th class="px-4 py-2 text-right font-medium">Spend</th>
-                  <th class="px-4 py-2 text-right font-medium">Revenue</th>
-                  <th class="px-4 py-2 text-right font-medium">ROAS</th>
+                  <th class="px-4 py-2 font-medium">Budget utilization</th>
+                  <th class="px-4 py-2 text-right font-medium">
+                    <button type="button" class="inline-flex items-center gap-1 hover:text-ink" @click="setSort('spend')">
+                      Spend <span aria-hidden="true">{{ sortKey === 'spend' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
+                    </button>
+                  </th>
+                  <th class="px-4 py-2 text-right font-medium">
+                    <button type="button" class="inline-flex items-center gap-1 hover:text-ink" @click="setSort('revenue')">
+                      Revenue <span aria-hidden="true">{{ sortKey === 'revenue' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
+                    </button>
+                  </th>
+                  <th class="px-4 py-2 text-right font-medium">
+                    <button type="button" class="inline-flex items-center gap-1 hover:text-ink" @click="setSort('roas')">
+                      ROAS <span aria-hidden="true">{{ sortKey === 'roas' ? (sortDir === 'desc' ? '↓' : '↑') : '↕' }}</span>
+                    </button>
+                  </th>
+                  <th class="px-4 py-2 text-right font-medium">Conversions</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-line">
-                <tr v-for="campaign in data.topCampaigns" :key="campaign.id" class="hover:bg-page/50">
+                <tr v-for="campaign in sortedCampaigns" :key="campaign.id" class="hover:bg-page/50">
                   <td class="px-4 py-2.5">
                     <RouterLink :to="`/campaigns/${campaign.id}`" class="font-medium text-brand hover:underline">
                       {{ campaign.name }}
@@ -631,10 +871,20 @@ watch(
                   </td>
                   <td class="px-4 py-2.5 text-right tabular">{{ money(campaign.spent) }}</td>
                   <td class="px-4 py-2.5 text-right tabular">{{ money(campaign.revenue) }}</td>
-                  <td class="px-4 py-2.5 text-right tabular font-medium">{{ ratio(campaign.roas) }}</td>
+                  <td class="px-4 py-2.5 text-right">
+                    <span
+                      class="inline-flex items-center rounded-pill px-1.5 py-0.5 text-micro font-medium tabular"
+                      :class="{
+                        'bg-ok/15 text-ok': roasTag(campaign) === 'high',
+                        'bg-danger/15 text-danger': roasTag(campaign) === 'low',
+                        'text-ink': roasTag(campaign) === 'normal',
+                      }"
+                    >{{ ratio(campaign.roas) }}</span>
+                  </td>
+                  <td class="px-4 py-2.5 text-right tabular">{{ count(campaign.conversions) }}</td>
                 </tr>
-                <tr v-if="data.topCampaigns.length === 0">
-                  <td colspan="7" class="px-4 py-6 text-center text-ink-secondary">
+                <tr v-if="sortedCampaigns.length === 0">
+                  <td colspan="8" class="px-4 py-6 text-center text-ink-secondary">
                     No campaigns match these filters.
                   </td>
                 </tr>
@@ -645,7 +895,7 @@ watch(
       </template>
 
       <!-- Budget suggestion -->
-      <div v-if="suggestion" class="rounded-card border border-line bg-surface p-4">
+      <div v-if="suggestion" class="rounded-card border border-line bg-surface p-4" v-gsap-hover>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-sm font-semibold">Budget Suggestion</h2>
           <span class="rounded-pill bg-page px-2.5 py-0.5 text-micro text-ink-tertiary">

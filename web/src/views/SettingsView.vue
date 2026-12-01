@@ -163,7 +163,7 @@ onMounted(load)
                 <button
                   type="button"
                   class="rounded-full border px-2 py-0.5 text-micro font-medium"
-                  :class="user.isActive ? 'border-emerald-200 bg-emerald-50 text-ok' : 'border-line bg-page text-ink-secondary'"
+                  :class="user.isActive ? 'border-ok/20 bg-ok/10 text-ok' : 'border-line bg-page text-ink-secondary'"
                   @click="toggleActive(user)"
                 >
                   {{ user.isActive ? 'Active' : 'Inactive' }}
@@ -194,7 +194,7 @@ onMounted(load)
         </button>
       </div>
 
-      <div v-if="createdKey" class="m-4 rounded border border-amber-200 bg-amber-50 p-3">
+      <div v-if="createdKey" class="m-4 rounded border border-warn/20 bg-warn/10 p-3">
         <p class="text-xs font-semibold text-warn">Copy this key now. It will not be shown again.</p>
         <code class="mt-1 block break-all text-xs">{{ createdKey.key }}</code>
         <button type="button" class="mt-2 text-micro font-medium underline" @click="createdKey = null">
