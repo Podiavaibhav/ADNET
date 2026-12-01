@@ -1,8 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { api, clearApiCache, prefetchDashboard, refreshSession, setAccessToken } from '@/lib/api'
+import {
+  api, clearApiCache, getAccessToken, prefetchDashboard, refreshSession, setAccessToken,
+} from '@/lib/api'
 import type { LoginResponse, Role, UserSummary } from '@/types'
+
+const DEMO = (import.meta.env.VITE_DEMO_MODE as unknown) === true
+const USER_KEY = 'adpilot_user'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<UserSummary | null>(null)
@@ -17,12 +22,16 @@ export const useAuthStore = defineStore('auth', () => {
   function apply(response: LoginResponse) {
     setAccessToken(response.accessToken)
     user.value = response.user
+    if (DEMO) {
+      try { localStorage.setItem(USER_KEY, JSON.stringify(response.user)) } catch {}
+    }
   }
 
   function clear() {
     setAccessToken(null)
     clearApiCache()
     user.value = null
+    if (DEMO) localStorage.removeItem(USER_KEY)
   }
 
   async function login(email: string, password: string) {
@@ -33,6 +42,18 @@ export const useAuthStore = defineStore('auth', () => {
   async function restore() {
     if (ready.value) return
     try {
+      if (DEMO && getAccessToken()) {
+        try {
+          const cached = localStorage.getItem(USER_KEY)
+          if (cached) {
+            user.value = JSON.parse(cached) as UserSummary
+            ready.value = true
+            prefetchDashboard()
+            refreshSession().then((r) => { if (r) apply(r); else clear() }).catch(() => clear())
+            return
+          }
+        } catch {}
+      }
       const response = await refreshSession()
       if (response) {
         apply(response)

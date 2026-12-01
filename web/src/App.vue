@@ -2,8 +2,10 @@
 import { RouterView, useRoute } from 'vue-router'
 import { defineAsyncComponent } from 'vue'
 
+import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 
+const auth = useAuthStore()
 const ui = useUiStore()
 const route = useRoute()
 
@@ -18,7 +20,11 @@ import ScannerBg from '@/components/ScannerBg.vue'
 </script>
 
 <template>
-  <RouterView v-if="route.name === 'login'" />
+  <div v-if="!auth.ready" class="flex min-h-screen items-center justify-center bg-page">
+    <div class="size-6 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+  </div>
+
+  <RouterView v-else-if="route.name === 'login'" />
 
   <div v-else class="relative flex min-h-full flex-col lg:flex-row">
     <ScannerBg

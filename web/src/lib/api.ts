@@ -158,6 +158,11 @@ export function clearApiCache(): void {
 }
 
 async function cachedGet<T>(path: string): Promise<T> {
+  const cached = readCache<T>(path)
+  if (cached !== null) {
+    request<T>(path).then((fresh) => writeCache(path, fresh)).catch(() => {})
+    return cached
+  }
   const fresh = await request<T>(path)
   writeCache(path, fresh)
   return fresh
@@ -182,8 +187,15 @@ export const api = {
 export function prefetchDashboard(): void {
   const today = new Date().toISOString().slice(0, 10)
   const from = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10)
-  cachedGet('/advertisers').catch(() => {})
-  cachedGet(`/dashboard?from=${from}&to=${today}&model=last-touch`).catch(() => {})
+  const fetchAll = () => {
+    cachedGet('/advertisers').catch(() => {})
+    cachedGet(`/dashboard?from=${from}&to=${today}&model=last-touch`).catch(() => {})
+  }
+  if ((import.meta.env.VITE_DEMO_MODE as unknown) === true) {
+    import('@/lib/seed').then((m) => m.primeSeedCache()).then(fetchAll, fetchAll)
+  } else {
+    fetchAll()
+  }
 }
 
 export function query(params: Record<string, string | number | boolean | null | undefined>): string {
